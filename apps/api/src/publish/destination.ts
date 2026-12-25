@@ -39,6 +39,9 @@ export interface PublishItem {
   previousRef: string | null;
   /** Sidecars the ledger says were written beside that copy, by ref to SHA-1. */
   previousSidecars?: Record<string, string>;
+  /** Set when only the metadata changed: the previous copy may be replaced in place while its
+   *  bytes are still this SHA-1. */
+  replaceSha1?: string;
 }
 
 /** A send's remote ref, with the sidecars written beside it (ref to SHA-1) when there are any. */
@@ -51,7 +54,7 @@ export interface PublishAdapter {
   reachable(signal: AbortSignal): Promise<Reachability>;
   /** Which items are already there (by SHA-1 or lookup), as capture id to remote ref. */
   existing(items: PublishItem[], signal: AbortSignal): Promise<Map<string, string>>;
-  /** Sends one rendered file; answers its remote ref. Never overwrites anything already there. */
+  /** Sends one rendered file; answers its remote ref. Never overwrites anything Lifer did not send. */
   send(file: string, item: PublishItem): Promise<Sent>;
   addToAlbums(refs: string[], names: string[]): Promise<void>;
   /** Retires an item Lifer sent and later replaced, with its `sidecars`; leaves it alone unless its

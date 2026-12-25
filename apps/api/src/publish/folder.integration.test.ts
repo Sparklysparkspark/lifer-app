@@ -150,6 +150,24 @@ describe.skipIf(!url)("folder destination", () => {
     ]);
   });
 
+  it("a metadata change replaces Lifer's own copy in place; one the user changed gets a new name", async () => {
+    const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
+    const first = await rendered("wren.jpg", "wren v1");
+    expect(await a.send(first.file, first.item)).toBe("wren.jpg");
+    const second = await rendered("wren.jpg", "wren v2");
+    const swap = { previousRef: "wren.jpg", replaceSha1: first.item.sha1 };
+    expect(await a.send(second.file, { ...second.item, ...swap })).toBe("wren.jpg");
+    expect(readFileSync(path.join(out, "wren.jpg"), "utf8")).toBe("wren v2");
+    expect(readdirSync(out).filter((f) => f.includes("wren"))).toEqual(["wren.jpg"]);
+    // Changed by the user since: theirs, so the new copy takes a new name.
+    writeFileSync(path.join(out, "wren.jpg"), "wren cropped");
+    const third = await rendered("wren.jpg", "wren v3");
+    expect(await a.send(third.file, { ...third.item, previousRef: "wren.jpg", replaceSha1: second.item.sha1 })).toBe(
+      "wren (2).jpg",
+    );
+    expect(readFileSync(path.join(out, "wren.jpg"), "utf8")).toBe("wren cropped");
+  });
+
   it("a sidecar render wrote goes beside the copy, paired with its name", async () => {
     const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
     writeFileSync(path.join(out, "frog.heic"), "taken");

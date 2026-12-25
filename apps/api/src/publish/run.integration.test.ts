@@ -25,6 +25,7 @@ function fakeAdapter() {
   const sent: string[] = [];
   const retired: string[] = [];
   const gps = new Map<string, unknown>();
+  const inPlace = new Map<string, boolean>(); // whether the last send could replace its old copy
   const state = { up: true, onSend: null as null | (() => void) };
   const adapter: PublishAdapter = {
     reachable: async () => (state.up ? { ok: true } : { ok: false, reason: "The folder's drive is asleep" }),
@@ -37,6 +38,7 @@ function fakeAdapter() {
       const ref = `ref-${sent.length}-${item.filename}`;
       store.set(ref, item.sha1);
       sent.push(item.captureId);
+      inPlace.set(item.captureId, item.replaceSha1 !== undefined);
       gps.set(item.captureId, (await exif.read(file)).GPSLatitude ?? null);
       state.onSend?.();
       return ref;
@@ -46,7 +48,7 @@ function fakeAdapter() {
       retired.push(ref);
     },
   };
-  return { adapter, sent, retired, gps, state };
+  return { adapter, sent, retired, gps, inPlace, state };
 }
 
 let exif: ExifTool;
@@ -252,6 +254,8 @@ describe.skipIf(!url)("publish engine", () => {
     await touch(ids.group);
     await publish();
     expect(sentSince(before)).toEqual([ids.plain, ids.tagged].sort());
+    // Only the metadata changed: the old copy may be replaced in place.
+    expect(fake.inPlace.get(ids.plain)).toBe(true);
   });
 
   it("showing another version sends the new file and retires the old one only with the switch on", async () => {
@@ -260,6 +264,7 @@ describe.skipIf(!url)("publish engine", () => {
     await touch(ids.group);
     await publish();
     expect(sentSince(before)).toEqual([ids.group]);
+    expect(fake.inPlace.get(ids.group)).toBe(false);
     expect(fake.retired).toEqual([]);
 
     const versionRef = (await ledger()).find((r) => r.capture_id === ids.group)!.remote_ref;

@@ -262,6 +262,10 @@ async function publishPage(
   if (batch.length > 0) await sendBatch(dest, adapter, batch, settings, checkedAt, ctx, dryRun, counts, albumsTracked);
 }
 
+/** Whether the moment's ledger copy is of the same photo version, so only its metadata changed. */
+const sameVersion = (m: Pending["moment"]) =>
+  !!m.ledger && m.ledger.originalId === m.original!.id && m.ledger.sourceSha256 === m.original!.contentHash;
+
 async function sendBatch(
   dest: PublishDestination,
   adapter: PublishAdapter,
@@ -287,6 +291,7 @@ async function sendBatch(
           albums: albumsTracked ? p.moment.albums : [],
           previousRef: p.moment.ledger?.remoteRef ?? null,
           previousSidecars: p.moment.ledger?.sidecars ?? {},
+          replaceSha1: sameVersion(p.moment) ? p.moment.ledger!.sentSha1 : undefined,
         };
         rendered.push({ p, r, item });
       } catch (err) {

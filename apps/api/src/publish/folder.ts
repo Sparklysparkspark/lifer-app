@@ -1,6 +1,7 @@
 // Folder destination: a copy of each moment in a folder of the user's (a backup drive, a NAS
-// share), filed as the library files it or all in one folder. Nothing there is ever overwritten,
-// and a replaced copy goes to the system trash only while it's still the very file Lifer wrote.
+// share), filed as the library files it or all in one folder. Nothing of the user's is ever
+// overwritten: a copy is replaced in place, or a replaced one goes to the system trash, only while
+// it's still the very file Lifer wrote.
 import { constants } from "node:fs";
 import { access, copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
@@ -136,7 +137,15 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
         await removeStalePartials(dir);
       }
       // A file already there with the same bytes is this copy (a run stopped before its ledger write).
-      const placed = (await copyWithoutOverwrite(file, dir, item.filename, item.sha1)).target;
+      const prev = item.replaceSha1 && item.previousRef ? inside(item.previousRef) : null;
+      let placed: string;
+      if (prev && (await sha1Of(prev)) === item.replaceSha1) {
+        // Only the metadata changed and the old copy is still Lifer's: swapped in whole, same path.
+        const partial = partialPath(prev);
+        await copyFile(file, partial);
+        await rename(partial, prev);
+        placed = prev;
+      } else placed = (await copyWithoutOverwrite(file, dir, item.filename, item.sha1)).target;
       const ref = path.relative(root, placed);
       const sidecars = await placeSidecars(
         file,
