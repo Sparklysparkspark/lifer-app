@@ -1,7 +1,7 @@
 // Sports events and seasons: a Sports event is a trip of kind 'event' with a sports_events row
 // beside it (migration 271). These read and write that row, its teams and the seasons.
 import type { Pool, PoolClient } from "pg";
-import type { EventTeam, Season, SportsEvent } from "@lifer/shared";
+import { SPORTS, type EventTeam, type Season, type SportsEvent } from "@lifer/shared";
 import { capturesFor } from "../lib/modes.js";
 import { BEST_PHOTO_ORDER, rawPreviewOf } from "../lib/bestPhotoOrder.js";
 
@@ -112,7 +112,8 @@ export async function readEvent(db: Db, userId: string, tripId: string): Promise
 }
 
 /** The season an event on `date` (YYYY-MM-DD) belongs to: the sport's season whose dates hold it,
- *  else the sport's season for that calendar year, made if needed (open decision 4). */
+ *  else the sport's season for that calendar year, made if needed (open decision 4) and named
+ *  "<year> <Sport>" when the account has events in another sport. */
 export async function pickSeason(db: Db, userId: string, sport: string, date: string): Promise<string> {
   const held = await db.query<{ id: string }>(
     `SELECT id FROM seasons
@@ -122,15 +123,21 @@ export async function pickSeason(db: Db, userId: string, sport: string, date: st
   );
   if (held.rows[0]) return held.rows[0].id;
   const year = date.slice(0, 4);
+  // With events in another sport too, the sport goes in the name so the two don't share a folder.
+  const others = await db.query(`SELECT 1 FROM sports_events WHERE user_id = $1 AND sport <> $2 LIMIT 1`, [
+    userId,
+    sport,
+  ]);
+  const label = SPORTS.find((s) => s.id === sport)?.name ?? sport;
   const res = await db.query<{ id: string }>(
     `WITH made AS (
        INSERT INTO seasons (user_id, sport, name, starts_on, ends_on)
-       VALUES ($1, $2, $3::text, make_date($3::text::int, 1, 1), make_date($3::text::int, 12, 31))
+       VALUES ($1, $2, $4, make_date($3::int, 1, 1), make_date($3::int, 12, 31))
        ON CONFLICT (user_id, sport, lower(name)) DO NOTHING RETURNING id)
      SELECT id FROM made UNION ALL
-     SELECT id FROM seasons WHERE user_id = $1 AND sport = $2 AND lower(name) = lower($3::text)
+     SELECT id FROM seasons WHERE user_id = $1 AND sport = $2 AND lower(name) = lower($4)
      LIMIT 1`,
-    [userId, sport, year],
+    [userId, sport, year, others.rowCount ? `${year} ${label}` : year],
   );
   return res.rows[0].id;
 }

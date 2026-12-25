@@ -212,6 +212,14 @@ describe.skipIf(!url)("sports events and seasons", () => {
     expect(a.seasonId).toBe(b.seasonId);
     const year = (await db.query(`SELECT name FROM seasons WHERE id = $1`, [a.seasonId])).rows[0];
     expect(year.name).toBe("2026");
+    // A second sport's year season names its sport, so the two don't share a Sports/2026 folder.
+    const hoops = await json<{ seasonId: string }>("POST", "/sports/events", {
+      date: "2026-09-12",
+      sport: "basketball",
+    });
+    expect((await db.query(`SELECT name FROM seasons WHERE id = $1`, [hoops.seasonId])).rows[0].name).toBe(
+      "2026 Basketball",
+    );
 
     // Undo of the create: the event and its trip go, its photos stay in no trip.
     expect((await call("DELETE", `/sports/events/${tripId}`)).statusCode).toBe(200);
