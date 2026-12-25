@@ -181,6 +181,7 @@ function MergeDialog({
         <ul className="max-h-80 space-y-1 overflow-y-auto">
           {near.map((e) => (
             <li key={e.tripId}>
+              {/* raw-control: a row of the merge list. */}
               <button
                 type="button"
                 onClick={() => {
