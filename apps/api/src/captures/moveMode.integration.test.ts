@@ -152,17 +152,13 @@ describe.skipIf(!url)("Move to another mode", () => {
         )
       ).rows.map((r) => [r.species_id, { state: r.state, first: r.first, cover: r.cover }]),
     );
-  // Files follow in the background: wait for them to be queued, then run the queue.
-  async function filesFollow(count: number) {
+  // Files follow in the background: wait for that work, then run the queue it filled.
+  async function filesFollow() {
+    const { modeMoveFilesSettled } = await import("./moveMode.js");
     const { processFilingQueue } = await import("../uploads/filingQueue.js");
-    await vi.waitFor(
-      async () => {
-        const q = await db.query(`SELECT 1 FROM filing_queue WHERE user_id = $1`, [USER]);
-        expect(q.rowCount).toBe(count);
-      },
-      { timeout: 20_000, interval: 100 },
-    );
+    await modeMoveFilesSettled();
     await processFilingQueue();
+    expect((await db.query(`SELECT 1 FROM filing_queue WHERE user_id = $1`, [USER])).rowCount).toBe(0);
   }
 
   async function cleanup() {
@@ -296,7 +292,7 @@ describe.skipIf(!url)("Move to another mode", () => {
     expect((await captureWriteData(USER, head.captureId))?.data.species).toEqual([]);
     expect((await db.query(`SELECT 1 FROM capture_species WHERE capture_id = $1`, [head.captureId])).rowCount).toBe(1);
 
-    await filesFollow(4);
+    await filesFollow();
     const { filingFolderForCapture } = await import("../uploads/managedFolders.js");
     for (const [k, id] of Object.entries(files)) {
       const ref = await refOf(id);
@@ -324,7 +320,7 @@ describe.skipIf(!url)("Move to another mode", () => {
         ])
       ).rows[0].x,
     ).toBe(10);
-    await filesFollow(4);
+    await filesFollow();
     for (const [k, id] of Object.entries(files)) {
       expect(await refOf(id)).toBe(before[k]);
       expect(readFileSync(before[k]!, "utf8")).toBe(`bytes ${path.basename(before[k]!)}`);
@@ -502,7 +498,7 @@ describe.skipIf(!url)("Move to another mode", () => {
       const { undoToken } = (
         await call(USER, "POST", "/api/captures/move-mode", { captureIds: [owl.captureId], mode: "general" })
       ).json();
-      await filesFollow(1);
+      await filesFollow();
       const generalRef = await refOf(original);
       expect(generalRef).not.toBe(wildRef);
       const moved = await keywordsIn(generalRef);
@@ -515,10 +511,11 @@ describe.skipIf(!url)("Move to another mode", () => {
       expect(moved.objectName).toEqual([]);
 
       await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken });
-      await filesFollow(1);
+      await filesFollow();
       expect(await refOf(original)).toBe(wildRef);
       expect(await keywordsIn(wildRef)).toEqual(before);
     },
+    60_000,
   );
 
   itWildlife(
@@ -585,14 +582,14 @@ describe.skipIf(!url)("Move to another mode", () => {
       expect(status.result?.moved).toBe(n);
       expect(await count("general")).toBe(n);
       expect((await lifeList())[OWL]).toMatchObject({ state: null, cover: null });
-      await filesFollow(1);
+      await filesFollow();
       expect(await refOf(one)).not.toBe(wildRef);
 
       const undo = await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken: status.result!.undoToken });
       expect(undo.json()).toEqual({ restored: n });
       expect(await count("wildlife")).toBe(n);
       expect(await lifeList()).toEqual(listBefore);
-      await filesFollow(1);
+      await filesFollow();
       expect(await refOf(one)).toBe(wildRef);
       expect(readFileSync(wildRef, "utf8")).toBe("bytes IMG_30.jpg");
     },

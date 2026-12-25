@@ -137,11 +137,12 @@ async function applyRows(
 
 // Files follow in the background: Lifer's species keywords leave (or come back to) the sidecars and
 // embedded metadata, then each group's managed files are re-filed by their new mode's layout.
+const following = new Set<Promise<void>>();
 function followFiles(userId: string, ids: string[], heads: string[], after?: Promise<void>): Promise<void> {
   invalidateUserVectors(userId);
   const limit = createLimiter(4);
   const headSet = new Set(heads);
-  return (async () => {
+  const run = (async () => {
     await after;
     for (const id of ids) if (!headSet.has(id)) await limit(() => syncCaptureXmpSidecarsLogged(userId, id));
     await Promise.all(
@@ -158,6 +159,15 @@ function followFiles(userId: string, ids: string[], heads: string[], after?: Pro
       ),
     );
   })();
+  following.add(run);
+  const done = () => void following.delete(run);
+  run.then(done, done);
+  return run;
+}
+
+/** Waits for every move's file work to finish, for tests. */
+export async function modeMoveFilesSettled(): Promise<void> {
+  while (following.size > 0) await Promise.allSettled([...following]);
 }
 
 function remember(step: Omit<UndoStep, "expires">): string {
