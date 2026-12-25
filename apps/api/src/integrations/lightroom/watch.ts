@@ -9,7 +9,7 @@ import { createJob } from "../../lib/job.js";
 import { userModes } from "../../lib/modes.js";
 import { groupByScientificName, matchSpeciesByKeywords } from "../../species/matchByKeywords.js";
 import { applySync, type KeywordLink, type SyncWrite } from "./apply.js";
-import { catalogBusy, readCatalog, savedScope } from "./catalog.js";
+import { applyLightroomFaces, catalogBusy, readCatalog, savedScope } from "./catalog.js";
 import {
   mapPhoto,
   speciesNameOf,
@@ -282,6 +282,10 @@ export async function resync(userId: string, catalogUuid: string, log: Log = roo
     return { batch: null, paused: true, photos: photos.length };
   }
   const batch = await applySync(userId, catalogUuid, paused, log);
+  // The message only: a database error's detail can carry a person's name.
+  await applyLightroomFaces(userId, cs.photos).catch((err: unknown) =>
+    log.error({ err: err instanceof Error ? err.message : "unknown" }, "[lightroom] couldn't read named faces"),
+  );
   return { batch, paused: false, photos: photos.length };
 }
 

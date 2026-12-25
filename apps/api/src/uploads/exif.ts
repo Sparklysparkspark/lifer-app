@@ -308,6 +308,80 @@ export async function extractKeywords(filePath: string, tags?: ExifTags): Promis
   return [...new Set(leaves)];
 }
 
+/** A named face box: top-left corner and size as fractions of the upright photo. */
+export interface FaceRegion {
+  name: string;
+  region: { x: number; y: number; w: number; h: number };
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** A box as fractions of the stored image turned upright by EXIF `orientation`. */
+export function uprightBox(
+  box: { x: number; y: number; w: number; h: number },
+  orientation: number,
+): { x: number; y: number; w: number; h: number } {
+  // Where the stored point (u, v) lands once upright.
+  const turn: Record<number, (u: number, v: number) => [number, number]> = {
+    2: (u, v) => [1 - u, v],
+    3: (u, v) => [1 - u, 1 - v],
+    4: (u, v) => [u, 1 - v],
+    5: (u, v) => [v, u],
+    6: (u, v) => [1 - v, u],
+    7: (u, v) => [1 - v, 1 - u],
+    8: (u, v) => [v, 1 - u],
+  };
+  const [cx, cy] = (turn[orientation] ?? ((u, v) => [u, v]))(box.x + box.w / 2, box.y + box.h / 2);
+  const [w, h] = orientation >= 5 && orientation <= 8 ? [box.h, box.w] : [box.w, box.h];
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+/** Named MWG face regions (mwg-rs:Regions, Type Face). MWG areas are centre-based fractions of the
+ *  stored image, before EXIF orientation; the boxes come back top-left and upright. A region with
+ *  no name, or no size, adds nothing. */
+export function readFaceRegions(tags: ExifTags | Record<string, unknown>, orientation: unknown): FaceRegion[] {
+  const info = (tags as Record<string, unknown>).RegionInfo as
+    { AppliedToDimensions?: { W?: unknown; H?: unknown }; RegionList?: unknown } | undefined;
+  const list = Array.isArray(info?.RegionList) ? (info.RegionList as Record<string, unknown>[]) : [];
+  const dims = { w: Number(info?.AppliedToDimensions?.W), h: Number(info?.AppliedToDimensions?.H) };
+  const o = Number(orientation);
+  const out: FaceRegion[] = [];
+  for (const r of list) {
+    const name = typeof r?.Name === "string" ? r.Name.trim() : "";
+    if (!name || String(r.Type ?? "").toLowerCase() !== "face") continue;
+    const a = (r.Area ?? {}) as Record<string, unknown>;
+    let [x, y, w, h] = [a.X, a.Y, a.W, a.H].map(Number);
+    // Pixel areas (outside the standard, but some tools write them) scale by AppliedToDimensions.
+    if (String(a.Unit ?? "normalized").toLowerCase() === "pixel") {
+      if (!(dims.w > 0 && dims.h > 0)) continue;
+      [x, w] = [x / dims.w, w / dims.w];
+      [y, h] = [y / dims.h, h / dims.h];
+    }
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue;
+    const up = uprightBox({ x: x - w / 2, y: y - h / 2, w, h }, Number.isInteger(o) ? o : 1);
+    const x0 = clamp01(up.x);
+    const y0 = clamp01(up.y);
+    const region = { x: x0, y: y0, w: clamp01(up.x + up.w) - x0, h: clamp01(up.y + up.h) - y0 };
+    if (region.w > 0 && region.h > 0) out.push({ name, region });
+  }
+  return out;
+}
+
+/** readFaceRegions on the file, or its .xmp sidecar when the file has none (a RAW's usual place).
+ *  The file's own orientation turns them; the sidecar's only when the file has none. */
+export async function readFaceRegionsWithSidecar(filePath: string, tags: ExifTags): Promise<FaceRegion[]> {
+  const own = readFaceRegions(tags, tags.Orientation);
+  if (own.length > 0) return own;
+  const sidecarPath = await findSidecarPath(filePath);
+  if (!sidecarPath) return own;
+  try {
+    const side = await readExifTags(sidecarPath);
+    return readFaceRegions(side, tags.Orientation ?? side.Orientation);
+  } catch {
+    return own; // An unreadable sidecar adds no faces.
+  }
+}
+
 // A ".xmp" sidecar next to the image (common for RAWs). "IMG_0001.xmp" is checked before
 // "IMG_0001.CR2.xmp" since it's the Lightroom and digiKam default.
 export async function findSidecarPath(imagePath: string): Promise<string | null> {

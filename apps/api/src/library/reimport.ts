@@ -24,6 +24,7 @@ import {
   extractExif,
   extractKeywordsWithSidecar,
   extractLiferTagsWithSidecar,
+  readFaceRegionsWithSidecar,
   extractLocationLabel,
   readExifTagsWithSidecarGps,
   type ExifTags,
@@ -47,6 +48,7 @@ import { derivativeFiles, fileIntoMainLibrary, removeFiles } from "../uploads/co
 import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
 import { previewDerivatives } from "../uploads/raw.js";
 import { proposeIdentificationForFile } from "../captures/identification.js";
+import { FILE_SOURCE, applyFaceNames } from "../captures/tagSources.js";
 import { recoverAlbumMembership } from "../albums/albumIndex.js";
 import {
   resolveOriginalPath,
@@ -730,6 +732,16 @@ async function importJpeg(
 
   // This photo may just have become the species' cover: frame the card on the animal.
   if (!hidden && species) ensureDefaultCardCropLater(userId, species.id);
+  if (mode === "sports")
+    await readFaceRegionsWithSidecar(absolutePath, tags)
+      .then((faces) => (faces.length > 0 ? applyFaceNames(userId, captureId, FILE_SOURCE, faces) : undefined))
+      // The message only: a database error's detail can carry a person's name.
+      .catch((err: unknown) =>
+        log.warn(
+          { captureId, err: err instanceof Error ? err.message : "unknown" },
+          "Couldn't read a photo's face regions",
+        ),
+      );
   if (mode === "vehicles" && look)
     await suggestForNewVehicle(captureId, look, { tags, keywords: candidates }).catch((err: unknown) =>
       log.warn({ err, captureId }, "Couldn't suggest what a vehicle photo shows"),

@@ -15,7 +15,7 @@ import { confirmIdentifications } from "../../captures/identification.js";
 import { reassignCaptureSpecies } from "../../captures/routes.js";
 import { MAX_NAME_LENGTH } from "../../lib/defaultName.js";
 import type { JobContext } from "../../lib/job.js";
-import { saveMadeAlbums } from "./catalog.js";
+import { applyLightroomFaces, saveMadeAlbums } from "./catalog.js";
 import { planEdits, plannedAlbums, type CaptureEdit, type Group, type SyncPlan } from "./plan.js";
 import type { MappedRules } from "./smartRules.js";
 import type { ChangeSet, LightroomFlag } from "./types.js";
@@ -212,6 +212,9 @@ export async function applyChangeSet(
     db.release();
   }
 
+  // People keywords on Sports photos become players; a later re-read replaces them, Undo leaves them.
+  // Best-effort: the import above has already committed.
+  if (groups.has("keywords")) await applyLightroomFaces(userId, cs.photos).catch(() => 0);
   // Added to the catalogue's imports not undone yet, so an apply that changes nothing doesn't lose the earlier ones.
   const all = await readUndoFile(userId);
   const earlier = all.catalogs[file.toLowerCase()];

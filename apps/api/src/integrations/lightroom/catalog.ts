@@ -26,6 +26,9 @@ import type {
   Unmapped,
 } from "./types.js";
 import { appName } from "../../lib/appBuild.js";
+import { facetValueProblem } from "@lifer/shared";
+import { uprightBox } from "../../uploads/exif.js";
+import { LIGHTROOM_SOURCE, applyFaceNames } from "../../captures/tagSources.js";
 
 const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the server room to answer
 
@@ -143,6 +146,8 @@ export interface Lifer {
   lat: number | null;
   lon: number | null;
   tags: string[];
+  /** The capture's mode; absent in hand-built indexes. */
+  domain?: string;
 }
 
 const fileOf = (l: Lifer): InBothFile => ({
@@ -249,11 +254,12 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
     lon: number | null;
     tags: string[];
     taken_at: Date | null;
+    domain: string;
   }>(
     // Oldest first, so a photo in Lifer twice keeps its first capture.
     `SELECT o.ref, c.id, o.id AS original_id, c.current_photo_id AS photo_id, o.managed, o.content_hash,
             o.fp_quick_hash, c.taken_at, c.quality_rating, c.cull_verdict,
-            c.lat::float8 AS lat, c.lon::float8 AS lon, c.tags
+            c.lat::float8 AS lat, c.lon::float8 AS lon, c.tags, c.domain
      FROM originals o JOIN library_captures c ON c.id = o.capture_id
      WHERE o.user_id = $1
      ORDER BY c.created_at, c.id`,
@@ -274,8 +280,59 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
       lat: r.lat,
       lon: r.lon,
       tags: r.tags,
+      domain: r.domain,
     })),
   );
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+type NamedFace = { keyword: number; region: Box | null };
+
+// Lightroom's named faces, as Lightroom Classic catalogues hold them: AgLibraryFace keeps each box
+// as tl_x, tl_y, br_x, br_y fractions of the photo upright as it stood when the face was found
+// (imageOrientation AB, BC, CD or DA, clockwise quarter turns, beside Adobe_images.orientation now);
+// AgLibraryKeywordFace links a face to its People keyword (AgLibraryKeyword.keywordType 'person'),
+// with userPick once the person confirmed the name. Lightroom's unconfirmed guesses and ignored
+// faces are left out. Without both tables (an older catalogue) there are no faces.
+const QUARTERS: Record<string, number> = { AB: 0, BC: 1, CD: 2, DA: 3 };
+async function namedFaces(db: DatabaseSync): Promise<Map<number, NamedFace[]>> {
+  const byImage = new Map<number, NamedFace[]>();
+  if (!hasTable(db, "AgLibraryFace") || !hasTable(db, "AgLibraryKeywordFace")) return byImage;
+  for await (const f of rowsOf<{
+    image: number;
+    tag: number;
+    x0: number | null;
+    y0: number | null;
+    x1: number | null;
+    y1: number | null;
+    foundAs: string | null;
+    nowAs: string | null;
+  }>(
+    db,
+    `SELECT f.image, kf.tag, f.tl_x AS x0, f.tl_y AS y0, f.br_x AS x1, f.br_y AS y1,
+            ${columnOr(db, "AgLibraryFace", "imageOrientation", "f")} AS foundAs,
+            ${columnOr(db, "Adobe_images", "orientation", "i")} AS nowAs
+     FROM AgLibraryFace f
+     JOIN AgLibraryKeywordFace kf ON kf.face = f.id_local
+     JOIN Adobe_images i ON i.id_local = f.image
+     WHERE ${columnOr(db, "AgLibraryKeywordFace", "userPick", "kf")} = 1
+       AND coalesce(${columnOr(db, "AgLibraryKeywordFace", "userReject", "kf")}, 0) = 0
+       AND coalesce(${columnOr(db, "AgLibraryFace", "ignored", "f")}, 0) = 0`,
+  )) {
+    const [x0, y0, x1, y1] = [f.x0, f.y0, f.x1, f.y1].map(Number);
+    let region: Box | null = null;
+    if ([x0, y0, x1, y1].every((v) => Number.isFinite(v) && v >= 0 && v <= 1) && x1 > x0 && y1 > y0) {
+      region = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      const found = QUARTERS[f.foundAs?.trim() ?? ""];
+      const now = QUARTERS[f.nowAs?.trim() ?? ""];
+      // A photo turned in Lightroom after its faces were found keeps their boxes in the old frame.
+      if (found !== undefined && now !== undefined) region = uprightBox(region, [1, 6, 3, 8][(now - found + 4) % 4]);
+    }
+    const list = byImage.get(f.image);
+    if (list) list.push({ keyword: f.tag, region });
+    else byImage.set(f.image, [{ keyword: f.tag, region }]);
+  }
+  return byImage;
 }
 
 // A file's folder and stem: a RAW and its edited JPEG share one.
@@ -598,11 +655,22 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
 
     // Keywords: each photo's names and their paths through the hierarchy.
     const keywords = new Map<number, { name: string; parent: number | null; uuid: string | null }>();
-    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null; uuid: string | null }>(
+    const people = new Set<number>();
+    for await (const k of rowsOf<{
+      id: number;
+      name: string | null;
+      parent: number | null;
+      uuid: string | null;
+      type: string | null;
+    }>(
       db,
-      `SELECT id_local AS id, name, parent, ${columnOr(db, "AgLibraryKeyword", "id_global")} AS uuid FROM AgLibraryKeyword`,
-    ))
+      `SELECT id_local AS id, name, parent, ${columnOr(db, "AgLibraryKeyword", "id_global")} AS uuid,
+              ${columnOr(db, "AgLibraryKeyword", "keywordType")} AS type FROM AgLibraryKeyword`,
+    )) {
       if (k.name) keywords.set(k.id, { name: k.name, parent: k.parent, uuid: k.uuid });
+      if (k.type === "person") people.add(k.id);
+    }
+    const facesByImage = await namedFaces(db);
     const keywordPath = (id: number): string => {
       const names: string[] = [];
       // The hierarchy's root is Lightroom's own unnamed one; a depth cap guards a damaged loop.
@@ -668,7 +736,23 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         });
       }
       byImage.set(row.id, { path: filePath, captureId: match?.captureId ?? null });
-      const tags = keywordsByImage.get(row.id) ?? [];
+      let tags = keywordsByImage.get(row.id) ?? [];
+      // A Sports photo's People keywords are its players, with their boxes, not plain tags.
+      let faces: PhotoChange["faces"];
+      if (match?.domain === "sports") {
+        const named = (facesByImage.get(row.id) ?? []).filter((f) => keywords.has(f.keyword));
+        const boxed = new Set(named.map((f) => f.keyword));
+        faces = [
+          ...named.map((f) => ({ name: keywords.get(f.keyword)!.name, region: f.region })),
+          ...tags
+            .filter((id) => people.has(id) && !boxed.has(id) && keywords.has(id))
+            .map((id) => ({
+              name: keywords.get(id)!.name,
+              region: null,
+            })),
+        ];
+        tags = tags.filter((id) => !people.has(id));
+      }
       photos.push({
         captureId: match?.captureId ?? null,
         path: filePath,
@@ -681,6 +765,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         lat: row.lat ?? null,
         lon: row.lon ?? null,
         takenAt: row.captureTime,
+        ...(faces && { faces }),
         ...(row.uuid && {
           lightroom: {
             imageUuid: row.uuid,
@@ -833,4 +918,48 @@ function mapCollections(
       });
   }
   return { albums, unmapped };
+}
+
+const regionKey = (r: ArrayLike<number> | null | undefined) =>
+  r ? Array.from(r, (v) => Number(v).toFixed(4)).join(",") : "";
+
+/** Lightroom's named faces on Sports photos become their players (LIGHTROOM_SOURCE), replacing what
+ *  an earlier read gave. Photos whose faces are as last read are left alone, so a re-read every few
+ *  minutes changes nothing. Names are people's: never logged. */
+export async function applyLightroomFaces(userId: string, photos: PhotoChange[]): Promise<number> {
+  const sports = photos.filter((p) => p.captureId && p.faces);
+  if (sports.length === 0) return 0;
+  const rows = await pool.query<{
+    capture_id: string;
+    tag: string;
+    source: string;
+    state: string;
+    region: number[] | null;
+  }>(
+    `SELECT capture_id, tag, source, state, region FROM capture_tag_sources
+      WHERE user_id = $1 AND capture_id = ANY($2::uuid[]) AND (source = $3 OR state = 'rejected')`,
+    [userId, sports.map((p) => p.captureId), LIGHTROOM_SOURCE],
+  );
+  const had = new Map<string, { rejected: Set<string>; keys: string[] }>();
+  for (const r of rows.rows) {
+    const h = had.get(r.capture_id) ?? { rejected: new Set(), keys: [] };
+    if (r.state === "rejected") h.rejected.add(r.tag.toLowerCase());
+    else if (r.source === LIGHTROOM_SOURCE) h.keys.push(`${r.tag.toLowerCase()}@${regionKey(r.region)}`);
+    had.set(r.capture_id, h);
+  }
+  let changed = 0;
+  for (const p of sports) {
+    const h = had.get(p.captureId!) ?? { rejected: new Set<string>(), keys: [] };
+    const wanted = new Map<string, string>();
+    for (const f of p.faces!) {
+      const tag = `player|${f.name.trim().toLowerCase()}`;
+      if (!facetValueProblem(f.name.trim()) && !h.rejected.has(tag) && !wanted.has(tag))
+        wanted.set(tag, `${tag}@${regionKey(f.region && [f.region.x, f.region.y, f.region.w, f.region.h])}`);
+    }
+    const same = [...wanted.values()].sort().join("\n") === [...h.keys].sort().join("\n");
+    if (same) continue;
+    await applyFaceNames(userId, p.captureId!, LIGHTROOM_SOURCE, p.faces!);
+    changed++;
+  }
+  return changed;
 }

@@ -10,6 +10,9 @@ import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 export const MAX_SOURCE_TAGS = 200;
 /** The source of a facet tag the user added, kept or removed in Lifer. Apps' sources have a prefix. */
 export const USER_SOURCE = "user";
+/** Internal sources: names in a file's MWG face regions, and a Lightroom catalogue's named faces. */
+export const FILE_SOURCE = "file";
+export const LIGHTROOM_SOURCE = "lightroom";
 /** SQL regex for a facet tag, so user edits mark only tags an app could send. */
 export const FACET_TAG_SQL_RE = `^(${FACET_KEYS.join("|")})\\|`;
 const Fraction = Type.Number({ minimum: 0, maximum: 1 });
@@ -190,4 +193,37 @@ export async function applySourceTags(
   }
   if (changed) await syncCaptureXmpSidecarsLogged(userId, captureId);
   return results;
+}
+
+/** A Sports photo's named faces become confirmed `Player|<Name>` tags with their boxes, replacing
+ *  what `source` gave the photo before. A name that matches a player takes the player's spelling;
+ *  one that can't be a tag value is left out. Callers check the photo is a Sports one. */
+export async function applyFaceNames(
+  userId: string,
+  captureId: string,
+  source: typeof FILE_SOURCE | typeof LIGHTROOM_SOURCE,
+  faces: { name: string; region?: { x: number; y: number; w: number; h: number } | null }[],
+): Promise<void> {
+  const names = faces.map((f) => f.name.trim()).filter((n) => !facetValueProblem(n));
+  const known = new Map(
+    (
+      await pool.query<{ name: string }>(`SELECT name FROM players WHERE user_id = $1 AND lower(name) = ANY($2)`, [
+        userId,
+        names.map((n) => n.toLowerCase()),
+      ])
+    ).rows.map((r) => [r.name.toLowerCase(), r.name]),
+  );
+  const tags: SourceTagInput[] = faces.flatMap((f) => {
+    const value = f.name.trim();
+    if (facetValueProblem(value)) return [];
+    return [
+      {
+        facet: "Player" as SourceTagInput["facet"],
+        value: known.get(value.toLowerCase()) ?? value,
+        state: "confirmed" as const,
+        ...(f.region && { region: f.region }),
+      },
+    ];
+  });
+  await applySourceTags(userId, captureId, source, tags.slice(0, MAX_SOURCE_TAGS));
 }

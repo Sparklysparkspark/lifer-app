@@ -19,6 +19,9 @@ export interface PhotoChange {
   lon: number | null;
   /** Taken time as Lightroom stores it (local, no zone), ISO text. */
   takenAt: string | null;
+  /** On a Sports photo only: its confirmed named faces and People keywords, as players. The box is
+   *  top-left and size as fractions of the upright photo; null for a People keyword with no face. */
+  faces?: { name: string; region: { x: number; y: number; w: number; h: number } | null }[];
   /** Lightroom's own ids for the photo and its keywords (same order as keywords), and the path the
    *  catalogue has (before any found folder), for sync links. Absent in hand-built change sets. */
   lightroom?: { imageUuid: string; catalogPath: string; touchedAt: string | null; keywordUuids: string[] };
