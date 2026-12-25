@@ -1142,7 +1142,7 @@ async fn proves_ticket(origin: &str, ticket: &str) -> bool {
 }
 
 /// Gives the local API the SHA-256 of a launch's ticket for pairing (apps/api/src/plugins), or
-/// withdraws it. Only to this launch's own API, since the call carries the launch credential.
+/// withdraws it. Only to this launch's own API, since the call carries the shell's credentials.
 fn share_ticket(plugin: &Plugin, ticket: &str, active: bool) {
     use sha2::Digest;
     let hash: String = sha2::Sha256::digest(ticket.as_bytes())
@@ -1172,14 +1172,7 @@ fn share_ticket(plugin: &Plugin, ticket: &str, active: bool) {
         } else {
             client.delete(format!("{url}/{hash}"))
         };
-        let _ = request
-            .header(
-                "x-lifer-launch-token",
-                crate::local_credential::launch_token(),
-            )
-            .header("x-lifer-client", "1")
-            .send()
-            .await;
+        let _ = crate::local_credential::as_shell(request).send().await;
     });
 }
 

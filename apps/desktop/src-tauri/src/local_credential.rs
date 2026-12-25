@@ -25,6 +25,15 @@ pub fn shell_token() -> &'static str {
     TOKEN.get_or_init(random_hex)
 }
 
+// Signs a call to a shell-only API route: the launch token passes requireAuth, the shell token
+// requireShell (apps/api/src/plugins/routes.ts).
+pub fn as_shell(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    request
+        .header("x-lifer-client", "1")
+        .header("x-lifer-launch-token", launch_token())
+        .header("x-lifer-shell-token", shell_token())
+}
+
 // Passed to the API as LIFER_LAUNCH_ID; api.rs checks /health's launchId against it to confirm it reached its own API.
 pub fn launch_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
@@ -45,5 +54,15 @@ mod tests {
         assert_eq!(shell_token().len(), 64);
         assert_ne!(shell_token(), launch_token());
         assert_ne!(random_hex(), random_hex());
+    }
+
+    #[test]
+    fn shell_calls_carry_the_shell_token() {
+        let request = as_shell(reqwest::Client::new().get("http://127.0.0.1:1/api"))
+            .build()
+            .unwrap();
+        let header = |name| request.headers()[name].to_str().unwrap();
+        assert_eq!(header("x-lifer-shell-token"), shell_token());
+        assert_eq!(header("x-lifer-launch-token"), launch_token());
     }
 }

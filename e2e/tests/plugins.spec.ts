@@ -19,7 +19,8 @@ import { expect, test } from "../support/test.js";
 const PLUGIN = path.resolve("e2e/fixtures/example-plugin/plugin.mjs");
 const ID = "com.example.lifer-example";
 const LAUNCH = randomBytes(32).toString("hex");
-const SHELL = { "x-lifer-client": "1", "x-lifer-launch-token": LAUNCH };
+const SHELL_TOKEN = randomBytes(32).toString("hex");
+const SHELL = { "x-lifer-client": "1", "x-lifer-launch-token": LAUNCH, "x-lifer-shell-token": SHELL_TOKEN };
 // Keys that would mean catalog data reached an app (plan: data rules).
 const CATALOG_KEY = /region|checklist|tier|rarity|season|weekly|reference|description|commonName/i;
 
@@ -45,7 +46,7 @@ test.beforeAll(async () => {
   // The app reads the life list and photos, and earlier specs' photos have no files here.
   await resetLibrary();
   dir = mkdtempSync(path.join(os.tmpdir(), "lifer-e2e-plugins-"));
-  api = await startDesktopApi(LAUNCH, dir);
+  api = await startDesktopApi(LAUNCH, dir, SHELL_TOKEN);
 
   // The app registers itself as an installer would; the stub shell lists it as plugins_list does.
   const manifestDir = path.join(dir, "plugins");

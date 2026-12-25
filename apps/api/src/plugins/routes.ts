@@ -8,7 +8,6 @@ import { Type } from "typebox";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { DateTime, Nullable, Ok, replies, withSchemas } from "../lib/schema.js";
 import { getOrCreateLocalUser, requireAuth } from "../auth/session.js";
-import { hasLaunchTokenHeader } from "../auth/localCredential.js";
 import { PLUGIN_SCOPES } from "../auth/desktopGate.js";
 import { ipRateLimitKey, isRateLimited, recordAttempt } from "../auth/rateLimiter.js";
 import {
@@ -34,6 +33,7 @@ import {
 } from "./pairing.js";
 import { hostPreferenceRoutes, setHostOpen } from "./hostPreference.js";
 import { appName } from "../lib/appBuild.js";
+import { isShellRequest } from "../uploads/pickedFiles.js";
 
 const PAIR_ATTEMPTS_PER_MINUTE = 5;
 
@@ -84,10 +84,10 @@ function admitPairAttempt(request: FastifyRequest, reply: FastifyReply): boolean
   return true;
 }
 
-// Shell-only routes (the ticket routes, the library merge) take only the shell's own header, not
-// the window's cookie: they come from the shell, never from a page.
+// Shell-only routes (the ticket routes, the library merge) take the shell's own secret: the launch
+// token is handed to the window too, so it can't tell the shell from a page.
 export async function requireShell(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  if (!SINGLE_USER_MODE || !hasLaunchTokenHeader(request)) reply.code(404).send({ error: "Not found" });
+  if (!SINGLE_USER_MODE || !isShellRequest(request.headers)) reply.code(404).send({ error: "Not found" });
 }
 
 const ID_HELD = {

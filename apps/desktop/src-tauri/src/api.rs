@@ -936,19 +936,8 @@ pub async fn report_picked_files(paths: &[String]) -> Result<(), String> {
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| e.to_string())?;
-    let res = client
-        .post(format!(
-            "http://127.0.0.1:{LOCAL_PORT}/api/uploads/picked-files"
-        ))
-        .header("x-lifer-client", "1")
-        .header(
-            "x-lifer-launch-token",
-            crate::local_credential::launch_token(),
-        )
-        .header(
-            "x-lifer-shell-token",
-            crate::local_credential::shell_token(),
-        )
+    let url = format!("http://127.0.0.1:{LOCAL_PORT}/api/uploads/picked-files");
+    let res = crate::local_credential::as_shell(client.post(url))
         .json(&serde_json::json!({ "paths": paths }))
         .send()
         .await
@@ -986,16 +975,7 @@ async fn shell_send(
         Some(body) => client.post(url).json(&body),
         None => client.get(url),
     };
-    let res = req
-        .header("x-lifer-client", "1")
-        .header(
-            "x-lifer-launch-token",
-            crate::local_credential::launch_token(),
-        )
-        .header(
-            "x-lifer-shell-token",
-            crate::local_credential::shell_token(),
-        )
+    let res = crate::local_credential::as_shell(req)
         .send()
         .await
         .map_err(|e| e.to_string())?;

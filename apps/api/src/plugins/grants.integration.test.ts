@@ -8,6 +8,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
+const SHELL = "grant-test-shell-token";
 const LAUNCH = "grant-test-launch-token";
 const HOST = { host: "127.0.0.1:4310" };
 const PLUGIN = "com.example.grant-test";
@@ -37,6 +38,7 @@ describe.skipIf(!url)("pairing grants", () => {
       method: "PUT",
       url: `/api/plugins/v1/host-tickets/${pluginId}`,
       payload: { ticketHash: sha(ticket), name: "Test App", scopes: manifest },
+      headers: { "x-lifer-shell-token": SHELL },
     });
     return plugin({ method: "POST", url: "/api/plugins/v1/pair", payload: { ticket, pluginId, scopes } });
   }
@@ -46,6 +48,7 @@ describe.skipIf(!url)("pairing grants", () => {
     process.env.DATABASE_URL = url;
     process.env.SINGLE_USER_MODE = "1";
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH;
+    process.env.LIFER_SHELL_TOKEN = SHELL;
     db = new pg.Pool({ connectionString: url });
     const { installSchemas } = await import("../lib/schema.js");
     const { apiRoutes } = await import("../apiRoutes.js");

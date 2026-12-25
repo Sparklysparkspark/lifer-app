@@ -19,8 +19,9 @@ export interface DesktopApi {
   stop(): Promise<void>;
 }
 
-/** Starts the desktop-mode API with `launchToken` as LIFER_LAUNCH_TOKEN; the caller removes `dir`. */
-export async function startDesktopApi(launchToken: string, dir: string): Promise<DesktopApi> {
+/** Starts the desktop-mode API with `launchToken` as LIFER_LAUNCH_TOKEN and `shellToken` as
+ *  LIFER_SHELL_TOKEN; the caller removes `dir`. */
+export async function startDesktopApi(launchToken: string, dir: string, shellToken = ""): Promise<DesktopApi> {
   const dataDir = path.join(dir, "library");
   const appDataDir = path.join(dir, "app-data");
   for (const d of [dataDir, appDataDir]) mkdirSync(d, { recursive: true });
@@ -37,6 +38,7 @@ export async function startDesktopApi(launchToken: string, dir: string): Promise
       DATABASE_URL: process.env.E2E_DATABASE_URL ?? LOCAL_DATABASE_URL,
       SINGLE_USER_MODE: "1",
       LIFER_LAUNCH_TOKEN: launchToken,
+      LIFER_SHELL_TOKEN: shellToken,
       LIFER_ALLOW_UNTOKENED_DESKTOP: "",
       GBIF_USER: "",
       GBIF_PWD: "",

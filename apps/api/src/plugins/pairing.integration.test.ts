@@ -9,6 +9,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
+const SHELL = "pairing-test-shell-token";
 const LAUNCH = "pairing-test-launch-token";
 const HOST = { host: "127.0.0.1:4310" };
 const PLUGIN = "com.example.pairing-test";
@@ -36,6 +37,7 @@ describe.skipIf(!url)("desktop pairing", () => {
       method: "PUT",
       url: `/api/plugins/v1/host-tickets/${pluginId}`,
       payload: { ticketHash: sha(ticket), name, scopes },
+      headers: { "x-lifer-shell-token": SHELL },
     });
   const pair = (body: object) => plugin({ method: "POST", url: "/api/plugins/v1/pair", payload: body });
   const consents = async () =>
@@ -65,6 +67,7 @@ describe.skipIf(!url)("desktop pairing", () => {
     process.env.DATABASE_URL = url;
     process.env.SINGLE_USER_MODE = "1";
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH;
+    process.env.LIFER_SHELL_TOKEN = SHELL;
     db = new pg.Pool({ connectionString: url });
     await db.query(`DELETE FROM api_keys WHERE plugin_id = ANY($1)`, [[PLUGIN, OTHER]]);
     const { installSchemas } = await import("../lib/schema.js");
@@ -183,6 +186,8 @@ describe.skipIf(!url)("desktop pairing", () => {
       cookies: { lifer_desktop: localSessionCookieValue(LAUNCH) },
     });
     expect(withCookie.statusCode).toBe(404);
+    // Nor the launch token alone: the window has it too.
+    expect((await lifer({ ...planted, payload: body })).statusCode).toBe(404);
     // Neither can a plugin key.
     expect((await plugin({ ...planted, payload: body, headers: { "x-api-key": "lifer_x" } })).statusCode).toBe(401);
 
