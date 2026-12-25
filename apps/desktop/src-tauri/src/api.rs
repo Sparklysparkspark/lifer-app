@@ -720,7 +720,7 @@ fn migration_backups(postgresql: &PostgreSQL, app_data_dir: &Path) -> Option<(Pa
 
 // apps/api doesn't run migrations itself, so run data-pipeline's migrate.ts as a one-off sidecar
 // before starting the API. Idempotent via schema_migrations.
-async fn run_migrations(
+pub(crate) async fn run_migrations(
     app: &AppHandle,
     resources: &Path,
     database_url: &str,

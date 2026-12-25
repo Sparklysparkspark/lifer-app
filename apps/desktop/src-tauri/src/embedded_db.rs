@@ -153,7 +153,7 @@ pub(crate) fn write_secret_file(path: &Path, contents: &str) -> Result<(), Strin
 /// The PostgreSQL install bundled in the app's resources (resources/postgres, staged by
 /// scripts/stage-postgres.js), if this build has one. A local macOS build made without
 /// LIFER_POSTGRES_DIR, or `tauri dev` before prepare-resources, has none.
-fn bundled_installation(resources: &Path) -> Option<PathBuf> {
+pub(crate) fn bundled_installation(resources: &Path) -> Option<PathBuf> {
     let dir = resources.join("postgres");
     let pg_ctl = if cfg!(windows) {
         "pg_ctl.exe"
@@ -276,7 +276,7 @@ fn locked_out_message(password_file: &Path, detail: &str) -> String {
 // Every password an existing cluster may have, most likely first: this install's, one a crash
 // left pending mid-rotation, and the legacy shared one. For pg_upgrade, which runs before
 // resolve_password() can start the (old) server.
-fn password_candidates(app_data_dir: &Path) -> Vec<String> {
+pub(crate) fn password_candidates(app_data_dir: &Path) -> Vec<String> {
     let path = password_path(app_data_dir);
     [
         read_password(&path),

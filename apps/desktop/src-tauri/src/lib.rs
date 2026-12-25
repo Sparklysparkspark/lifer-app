@@ -1,4 +1,5 @@
 mod api;
+mod bring_over;
 mod commands;
 mod companion;
 mod companion_listener;
@@ -285,6 +286,10 @@ pub fn run() {
             family::family_open_other,
             family::family_take_over,
             handover::handover_use_old_copy,
+            bring_over::bring_over_find,
+            bring_over::bring_over_start,
+            bring_over::bring_over_status,
+            bring_over::bring_over_cancel,
             menu::set_plugin_menu
         ])
         .setup(|app| {

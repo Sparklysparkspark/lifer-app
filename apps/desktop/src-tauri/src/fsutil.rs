@@ -139,10 +139,10 @@ fn walk(from: &Path, rel: &Path, skip: &[&str], out: &mut Vec<Item>) -> std::io:
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let name = entry.file_name();
-        if name == "postmaster.pid" || skip.iter().any(|s| name == *s) {
+        let path = rel.join(&name);
+        if name == "postmaster.pid" || skip.iter().any(|s| path == Path::new(s)) {
             continue;
         }
-        let path = rel.join(&name);
         let kind = entry.file_type()?;
         if kind.is_symlink() {
             out.push(Item::Link(path));
@@ -178,10 +178,9 @@ fn partial_of(to: &Path) -> PathBuf {
 }
 
 /// Copies the folder `from` to `to` (which must not exist), cloning each file where the volume
-/// can. Names in `skip` are left out at any depth. Fills `to.partial` and renames it to `to`
+/// can. Paths in `skip`, relative to `from`, are left out. Fills `to.partial` and renames it to `to`
 /// only when complete, so a half copy is never taken for a whole one; a rerun starts the
 /// partial again. `progress(bytes_done, bytes_total)` follows each file. Errors name no paths.
-#[allow(dead_code)] // bring-over's copy (MOD4-05)
 pub fn clone_tree(
     from: &Path,
     to: &Path,
@@ -201,7 +200,7 @@ pub fn clone_tree(
         .sum();
     let partial = partial_of(to);
     if partial.exists() {
-        fs::remove_dir_all(&partial)
+        remove_tree(&partial)
             .map_err(|e| format!("couldn't clear an earlier unfinished copy: {e}"))?;
     }
     fs::create_dir_all(&partial).map_err(|e| format!("couldn't create the copy's folder: {e}"))?;
@@ -252,13 +251,13 @@ pub fn clone_tree(
     Ok(report)
 }
 
-/// Space a `clone_tree` of `from` into `to_parent` needs, and the free space there (None when it
-/// can't be told). Needed is 0 when a test clone of one file succeeds on that volume.
-#[allow(dead_code)] // bring-over's copy (MOD4-05)
-pub fn clone_tree_fits(from: &Path, to_parent: &Path) -> (u64, Option<u64>) {
+/// Space a `clone_tree` of `from` into `to_parent` needs, the free space there (None when it
+/// can't be told) and the bytes it copies. Needed is 0 when a test clone of one file succeeds on
+/// that volume.
+pub fn clone_tree_fits(from: &Path, to_parent: &Path, skip: &[&str]) -> (u64, Option<u64>, u64) {
     let free = crate::pg_upgrade::free_bytes(to_parent);
     let mut items = Vec::new();
-    let _ = walk(from, Path::new(""), &[], &mut items);
+    let _ = walk(from, Path::new(""), skip, &mut items);
     let mut needed = 0;
     let mut sample = None;
     for item in &items {
@@ -277,10 +276,41 @@ pub fn clone_tree_fits(from: &Path, to_parent: &Path) -> (u64, Option<u64>) {
         let cloned = clone_file(&from.join(rel), &probe).unwrap_or(false);
         let _ = fs::remove_file(&probe);
         if cloned {
-            needed = 0;
+            return (0, free, needed);
         }
     }
-    (needed, free)
+    (needed, free, needed)
+}
+
+/// `remove_dir_all`, missing counted as removed. On Windows read-only flags are cleared first,
+/// since they block deleting a copied file.
+pub fn remove_tree(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    clear_readonly(path);
+    match fs::remove_dir_all(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+#[cfg(windows)]
+#[allow(clippy::permissions_set_readonly_false)]
+fn clear_readonly(path: &Path) {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    let mut perms = meta.permissions();
+    if perms.readonly() {
+        perms.set_readonly(false);
+        let _ = fs::set_permissions(path, perms);
+    }
+    if meta.is_dir() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            clear_readonly(&entry.path());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -372,6 +402,17 @@ mod tests {
         assert_eq!(seen.get(), (report.bytes, report.bytes));
         assert!(!dir.join("copy.partial").exists());
         assert!(!to.join("api.pid").exists() && !to.join("postgres-data/postmaster.pid").exists());
+        // A skip path matches only at its own depth: "b" is not a/b.
+        let nested = dir.join("nested");
+        clone_tree(
+            &src,
+            &nested,
+            &["b", "a/b/c"],
+            |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(!nested.join("a/b/c").exists() && nested.join("a/b").is_dir());
         for rel in [
             "a/b/c/deep.txt",
             "empty",
@@ -459,8 +500,10 @@ mod tests {
     fn clone_tree_fits_reports_size_or_zero_when_cloning() {
         let dir = clone_dir("fits");
         let src = clone_source(&dir, 4096);
-        let (needed, free) = clone_tree_fits(&src, &dir);
+        let (needed, free, bytes) = clone_tree_fits(&src, &dir, &["api.pid"]);
         assert!(free.is_some_and(|f| f > 0));
+        // deep.txt, empty, PG_VERSION, z-big; api.pid and postmaster.pid left out.
+        assert_eq!(bytes, 4 + 2 + 4096);
         if cfg!(target_os = "macos") {
             assert_eq!(needed, 0);
         } else {
