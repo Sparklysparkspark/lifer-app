@@ -27,6 +27,7 @@ function item(photoId: string, partial: Partial<GalleryItem> = {}): GalleryItem 
     width: null,
     height: null,
     captureId: `c-${photoId}`,
+    domain: "wildlife",
     speciesId: "moose",
     scientificName: "Alces alces",
     commonName: "Moose",

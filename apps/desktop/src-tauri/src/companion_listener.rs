@@ -212,6 +212,7 @@ const RULES: &[Rule] = &[
     // Species marks the phone changed, with the versions it last saw.
     rule("POST", "/api/sync/user-species", KB * KB),
     rule("GET", "/api/sync/preferences", 0),
+    rule("GET", "/api/sync/modes", 0),
     rule("GET", "/api/sync/search-vocab", 0),
     rule("GET", "/api/sync/region-tree", 0),
     rule("GET", "/api/sync/regions/:id/checklist", 0),

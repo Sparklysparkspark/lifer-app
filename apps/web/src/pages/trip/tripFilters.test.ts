@@ -19,6 +19,7 @@ function photo(partial: Partial<TripPhoto> & { photoId: string }): TripPhoto {
     width: null,
     height: null,
     captureId: `c-${partial.photoId}`,
+    domain: "wildlife",
     speciesId: "s",
     scientificName: "Alces alces",
     commonName: "Moose",
