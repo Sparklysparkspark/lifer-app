@@ -12,10 +12,11 @@ import {
 } from "@lifer/shared";
 import { migratedDb } from "../store/testDb";
 import { applyCaptureChanges } from "../store/library";
+import { setPhotoModes } from "../store/photoModes";
 import { saveRegion } from "../store/regions";
 import { capture, NOW } from "../testing/seed";
 import { applyFramePage } from "./frameStore";
-import { cachedEmbedder, phoneScorer, searchLocal } from "./localSearch";
+import { cachedEmbedder, localRows, phoneScorer, searchLocal } from "./localSearch";
 import { applyVectorPage, VectorIndex } from "./vectorStore";
 import { encodeVector, unit } from "./vectorTestUtil";
 
@@ -429,5 +430,32 @@ describe("cachedEmbedder", () => {
     await cached(["a", "b"]);
     await cached(["b", "c", "a"]);
     expect(asked).toBe(3);
+  });
+});
+
+describe("library scope", () => {
+  it("reads General photos only in library scope, and finds them by place", async () => {
+    const db = await migratedDb();
+    await setPhotoModes(db, ["wildlife", "general"]);
+    await applyCaptureChanges(
+      db,
+      [
+        capture("w", "Cygnus olor", "2026-05-01T10:00:00Z"),
+        {
+          ...capture("g", null as unknown as string, "2026-06-01T10:00:00Z"),
+          domain: "general",
+          locationLabel: "Harbour Point",
+        },
+      ],
+      [],
+    );
+    expect((await localRows(db)).map((r) => r.photo_id)).toEqual(["p-w"]);
+    expect((await localRows(db, "library")).map((r) => r.photo_id).sort()).toEqual(["p-g", "p-w"]);
+    const none = async () => [] as Float32Array[];
+    const index = await VectorIndex.load(db);
+    const score = phoneScorer(none, () => index);
+    const found = await searchLocal(db, "Harbour Point", score, undefined, NOW, "library");
+    expect(found.photos.map((p) => p.photoId)).toEqual(["p-g"]);
+    expect((await searchLocal(db, "Harbour Point", score, undefined, NOW)).photos).toEqual([]);
   });
 });

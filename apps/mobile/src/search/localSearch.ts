@@ -52,14 +52,14 @@ interface Raw {
 }
 
 /** What search sees of the library: every visible photo with its species, tags, place, trip and albums. */
-export async function localRows(db: Db): Promise<LocalRow[]> {
+export async function localRows(db: Db, scope: "wildlife" | "library" = "wildlife"): Promise<LocalRow[]> {
   const raw = await db.all<Raw>(
     `SELECT c.id, c.photo_id, c.scientific_name, c.taken_at, c.location_label, c.tags, c.rating, c.region_id, c.trip_id,
             c.lat, c.lon, c.camera_model, c.focal_length_mm, c.width, c.height,
             s.common_name, s.taxon_class, s.taxon_order, s.family, s.tier,
             f.box, f.unsure, f.aspect, f.light, f.zoned,
             (SELECT group_concat(a.album_id) FROM album_captures a WHERE a.capture_id = c.id) AS albums
-       FROM captures c LEFT JOIN species s ON s.scientific_name = c.scientific_name
+       FROM ${scope === "library" ? "library_captures" : "captures"} c LEFT JOIN species s ON s.scientific_name = c.scientific_name
        LEFT JOIN capture_frames f ON f.capture_id = c.id
       WHERE c.photo_id IS NOT NULL AND c.hidden = 0 AND c.kind = 'image'`,
   );
@@ -99,8 +99,9 @@ export async function localRows(db: Db): Promise<LocalRow[]> {
 /** The names a query can mean: the species in these photos, the regions, trips, albums and place labels. */
 async function vocabulary(db: Db, rows: LocalRow[]) {
   const seen = new Map<string, SpeciesEntry>();
+  // Photos outside Wildlife have no species.
   for (const r of rows)
-    if (!seen.has(r.species_id))
+    if (r.species_id && !seen.has(r.species_id))
       seen.set(r.species_id, {
         id: r.species_id,
         commonName: r.common_name,
@@ -197,8 +198,9 @@ export async function searchLocal(
   score: PictureScorer,
   backgroundScore?: PictureScorer,
   now = new Date(),
+  scope: "wildlife" | "library" = "wildlife",
 ): Promise<LocalResult> {
-  const rows = await localRows(db);
+  const rows = await localRows(db, scope);
   const vocab = await vocabulary(db, rows);
   const { parents, ...names } = vocab;
   const parsed = parseSearchQuery(query, { ...names, now }, { partialWordPicksSpecies: false });

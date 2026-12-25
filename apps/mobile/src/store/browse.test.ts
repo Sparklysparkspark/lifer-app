@@ -5,6 +5,7 @@ import {
   libraryShapes,
   listAlbums,
   listCollection,
+  listPlaces,
   monthPlaces,
   photographedWhere,
   photoInfo,
@@ -12,7 +13,16 @@ import {
   speciesFacts,
   videoIdsAmong,
 } from "./browse";
-import { applyAlbums, applyCaptureChanges, applyMembers, applyTrips } from "./library";
+import {
+  applyAlbums,
+  applyCaptureChanges,
+  applyMembers,
+  applyTrips,
+  captureByPhoto,
+  listTrips,
+  photoCount,
+} from "./library";
+import { setPhotoModes } from "./photoModes";
 import { applyHubMark, editMark } from "./marks";
 import { saveRegion } from "./regions";
 import { MIGRATIONS, migrate } from "./migrations";
@@ -378,5 +388,106 @@ describe("speciesFacts and stats", () => {
     const ids = [...Array.from({ length: 40_000 }, (_, i) => `x${i}`), "p-v"];
     expect([...(await videoIdsAmong(db, ids))]).toEqual(["p-v"]);
     expect(await aspectsAmong(db, ids)).toEqual({ "p-v": 2 });
+  });
+});
+
+describe("library scope and places", () => {
+  async function mixed() {
+    const db = await life();
+    await setPhotoModes(db, ["wildlife", "general"]);
+    await applyCaptureChanges(
+      db,
+      [
+        cap("g1", null as unknown as string, "2026-06-01T10:00:00Z", {
+          domain: "general",
+          locationLabel: "Harbour",
+          tripId: "t1",
+        }),
+        cap("g2", null as unknown as string, "2026-06-02T10:00:00Z", {
+          domain: "general",
+          locationLabel: "Tofino",
+          qualityRating: 4,
+        }),
+        cap("g3", null as unknown as string, "2026-06-03T10:00:00Z", { domain: "general" }),
+      ],
+      [],
+    );
+    await applyTrips(
+      db,
+      [
+        {
+          id: "t1",
+          name: "Coast",
+          description: null,
+          startDate: null,
+          endDate: null,
+          regionId: null,
+          coverCaptureId: null,
+          activeOverride: null,
+        },
+      ],
+      [],
+    );
+    await applyAlbums(db, [{ id: "al", name: "Mixed", coverPhotoId: null }], []);
+    await applyMembers(
+      db,
+      [
+        { albumId: "al", captureId: "1" },
+        { albumId: "al", captureId: "g1" },
+      ],
+      [],
+    );
+    return db;
+  }
+
+  it("reads General photos only in library scope and only while the mode is on", async () => {
+    const db = await mixed();
+    const ids = async (scope?: "library") => (await libraryShapes(db, { scope })).map((p) => p.photoId).sort();
+    expect(await ids()).toEqual(["p-1", "p-2", "p-3"]);
+    expect(await ids("library")).toEqual(["p-1", "p-2", "p-3", "p-g1", "p-g2", "p-g3"]);
+    expect(await photoCount(db)).toBe(3);
+    expect(await photoCount(db, "library")).toBe(6);
+    expect((await libraryShapes(db, { scope: "library", place: "Tofino" })).map((p) => p.photoId).sort()).toEqual([
+      "p-1",
+      "p-2",
+      "p-g2",
+    ]);
+    expect((await listAlbums(db))[0]).toMatchObject({ count: 2 });
+    expect((await listTrips(db, "2026-07-01"))[0]).toMatchObject({ photos: 1 });
+    expect(await captureByPhoto(db, "p-g1")).toMatchObject({ photoId: "p-g1" });
+    expect(await photoInfo(db, "p-g3")).toMatchObject({ scientificName: "" });
+    expect(Object.keys(await monthPlaces(db, "library"))).toContain("2026-06");
+    expect(Object.keys(await monthPlaces(db))).not.toContain("2026-06");
+
+    await setPhotoModes(db, ["wildlife"]);
+    expect((await listAlbums(db))[0]).toMatchObject({ count: 1 });
+    expect((await listTrips(db, "2026-07-01"))[0]).toMatchObject({ photos: 0 });
+    expect(await captureByPhoto(db, "p-g1")).toBeNull();
+    expect(await photoCount(db, "library")).toBe(3);
+    expect((await listPlaces(db)).map((p) => p.label)).toEqual(["Tofino"]);
+    expect(await db.get("SELECT count(*) AS n FROM captures_all WHERE domain = 'general'")).toEqual({ n: 3 });
+  });
+
+  it("lists places newest first with count and best photo, leaving out photos with no place", async () => {
+    const db = await mixed();
+    expect(await listPlaces(db)).toEqual([
+      { label: "Tofino", count: 3, newest: "2026-06-02T10:00:00Z", coverPhotoId: "p-g2" },
+      { label: "Harbour", count: 1, newest: "2026-06-01T10:00:00Z", coverPhotoId: "p-g1" },
+    ]);
+    expect((await listPlaces(db, " harb ")).map((p) => p.label)).toEqual(["Harbour"]);
+  });
+
+  it("answers 3,000 places over 60,000 photos in one fast query", async () => {
+    const db = await migratedDb();
+    await db.tx(async () => {
+      for (let i = 0; i < 60000; i++)
+        await db.run(
+          "INSERT INTO captures (id, photo_id, scientific_name, taken_at, location_label) VALUES (?, ?, 'A a', ?, ?)",
+          [`c${i}`, `p${i}`, `2025-${String(1 + (i % 12)).padStart(2, "0")}-01T00:00:00Z`, `Place ${i % 3000}`],
+        );
+    });
+    const t0 = Date.now();
+    expect(await listPlaces(db)).toHaveLength(3000);
+    expect(Date.now() - t0).toBeLessThan(150);
   });
 });

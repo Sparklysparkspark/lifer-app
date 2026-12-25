@@ -164,7 +164,16 @@ export interface LibraryFilter {
   sort?: "oldest" | "rating";
   /** Videos too: they play from the hub, so only while paired. */
   videos?: boolean;
+  /** `library` reads every mode that is on; the default reads Wildlife only. */
+  scope?: Scope;
+  /** Only photos taken at this place label. */
+  place?: string;
 }
+
+export type Scope = "wildlife" | "library";
+
+/** The view a scope reads. */
+export const scopeTable = (scope: Scope = "wildlife") => (scope === "library" ? "library_captures" : "captures");
 
 const ORDER = {
   newest: "c.taken_at IS NULL, c.taken_at DESC, c.id",
@@ -199,28 +208,63 @@ export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): P
     where.push("substr(c.taken_at, 1, 4) = ?");
     params.push(filter.year);
   }
+  if (filter.place) {
+    where.push("c.location_label = ?");
+    params.push(filter.place);
+  }
   if (filter.raw === "hide") where.push("c.raw IS NOT 'only'");
   if (filter.raw === "only") where.push("c.raw = 'only'");
   if (filter.edited === "with") where.push("c.raw IS NOT NULL");
   if (filter.edited === "without") where.push("c.raw IS NOT 'with'");
   return db.all<ShapedPhoto>(
     `SELECT c.photo_id AS photoId, c.taken_at AS takenAt, c.width, c.height, c.kind, COALESCE(sp.common_name, c.scientific_name) AS name
-     FROM captures c LEFT JOIN species sp ON sp.scientific_name = c.scientific_name
+     FROM ${scopeTable(filter.scope)} c LEFT JOIN species sp ON sp.scientific_name = c.scientific_name
      WHERE ${where.join(" AND ")} ORDER BY ${ORDER[filter.sort ?? "newest"]} LIMIT ?`,
     [...params, limit],
   );
 }
 
 /** The place most photos of each month were taken, for the month headings ("May 2026, Tofino"). */
-export async function monthPlaces(db: Db): Promise<Record<string, string>> {
+export async function monthPlaces(db: Db, scope: Scope = "wildlife"): Promise<Record<string, string>> {
   const rows = await db.all<{ m: string; place: string; n: number }>(
-    `SELECT substr(taken_at, 1, 7) AS m, location_label AS place, count(*) AS n FROM captures
+    `SELECT substr(taken_at, 1, 7) AS m, location_label AS place, count(*) AS n FROM ${scopeTable(scope)}
      WHERE photo_id IS NOT NULL AND hidden = 0 AND taken_at IS NOT NULL AND location_label IS NOT NULL AND location_label <> ''
      GROUP BY m, place ORDER BY m, n DESC`,
   );
   const out: Record<string, string> = {};
   for (const r of rows) out[r.m] ??= r.place;
   return out;
+}
+
+export interface PlaceRow {
+  label: string;
+  count: number;
+  newest: string | null;
+  coverPhotoId: string;
+}
+
+/** Each place label in the shown modes with its photos, newest date and best photo, newest first; photos with no place are left out. */
+export function listPlaces(db: Db, query?: string): Promise<PlaceRow[]> {
+  const q = query?.trim().toLowerCase();
+  return db
+    .all<{ label: string; n: number; newest: string | null; best: string }>(
+      // One grouped pass: the best photo is the max of rating, date, then id joined into one sortable string.
+      `SELECT location_label AS label, count(*) AS n, max(taken_at) AS newest,
+         max((COALESCE(rating, -1) + 1) || COALESCE(taken_at, '') || '|' || photo_id) AS best
+       FROM library_captures
+       WHERE photo_id IS NOT NULL AND hidden = 0 AND kind = 'image' AND location_label IS NOT NULL AND location_label <> ''
+       GROUP BY location_label ORDER BY newest IS NULL, newest DESC, label COLLATE NOCASE`,
+    )
+    .then((rows) =>
+      rows
+        .filter((r) => !q || r.label.toLowerCase().includes(q))
+        .map((r) => ({
+          label: r.label,
+          count: Number(r.n),
+          newest: r.newest,
+          coverPhotoId: r.best.slice(r.best.indexOf("|") + 1),
+        })),
+    );
 }
 
 export interface PhotoInfo {
@@ -233,17 +277,19 @@ export interface PhotoInfo {
   albums: string[];
 }
 
+/** Reads every mode that is on, so the viewer works for a General photo too. */
 export async function photoInfo(db: Db, photoId: string): Promise<PhotoInfo | null> {
   const c = await db.get<{
     id: string;
-    scientific_name: string;
+    scientific_name: string | null;
     taken_at: string | null;
     location_label: string | null;
     tags: string;
     trip_id: string | null;
-  }>("SELECT id, scientific_name, taken_at, location_label, tags, trip_id FROM captures WHERE photo_id = ? LIMIT 1", [
-    photoId,
-  ]);
+  }>(
+    "SELECT id, scientific_name, taken_at, location_label, tags, trip_id FROM library_captures WHERE photo_id = ? LIMIT 1",
+    [photoId],
+  );
   if (!c) return null;
   const trip = c.trip_id
     ? await db.get<{ id: string; name: string }>("SELECT id, name FROM trips WHERE id = ?", [c.trip_id])
@@ -254,7 +300,7 @@ export async function photoInfo(db: Db, photoId: string): Promise<PhotoInfo | nu
   );
   return {
     captureId: c.id,
-    scientificName: c.scientific_name,
+    scientificName: c.scientific_name ?? "",
     takenAt: c.taken_at,
     place: c.location_label,
     tags: JSON.parse(c.tags || "[]") as string[],
@@ -284,12 +330,12 @@ export async function listAlbums(db: Db): Promise<AlbumRow[]> {
     n: number;
   }>(
     `SELECT a.id, a.name, a.cover_photo_id AS chosen, a.cover_crop_x AS cx, a.cover_crop_y AS cy, a.cover_crop_size AS cs,
-       COALESCE((SELECT c.photo_id FROM captures c WHERE c.photo_id = a.cover_photo_id AND c.hidden = 0),
-                (SELECT c.photo_id FROM captures c WHERE c.photo_id = a.hub_cover_photo_id AND c.hidden = 0),
-                (SELECT c.photo_id FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
+       COALESCE((SELECT c.photo_id FROM library_captures c WHERE c.photo_id = a.cover_photo_id AND c.hidden = 0),
+                (SELECT c.photo_id FROM library_captures c WHERE c.photo_id = a.hub_cover_photo_id AND c.hidden = 0),
+                (SELECT c.photo_id FROM album_captures ac JOIN library_captures c ON c.id = ac.capture_id
                   WHERE ac.album_id = a.id AND c.photo_id IS NOT NULL AND c.hidden = 0 AND c.kind = 'image'
                   ORDER BY c.rating DESC, c.taken_at DESC LIMIT 1)) AS cover,
-       (SELECT count(*) FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
+       (SELECT count(*) FROM album_captures ac JOIN library_captures c ON c.id = ac.capture_id
           WHERE ac.album_id = a.id AND c.photo_id IS NOT NULL AND c.hidden = 0) AS n
      FROM albums a`,
   );
@@ -322,8 +368,8 @@ export async function speciesFacts(db: Db, scientificName: string): Promise<Spec
 /** A thumbnail photo for each trip: its cover capture, else its best photo. */
 export async function tripCovers(db: Db): Promise<Record<string, string>> {
   const rows = await db.all<{ id: string; cover: string | null }>(
-    `SELECT t.id, COALESCE((SELECT c.photo_id FROM captures c WHERE c.id = t.cover_capture_id AND c.photo_id IS NOT NULL),
-       (SELECT c.photo_id FROM captures c WHERE c.trip_id = t.id AND c.photo_id IS NOT NULL AND c.hidden = 0 AND c.kind = 'image'
+    `SELECT t.id, COALESCE((SELECT c.photo_id FROM library_captures c WHERE c.id = t.cover_capture_id AND c.photo_id IS NOT NULL),
+       (SELECT c.photo_id FROM library_captures c WHERE c.trip_id = t.id AND c.photo_id IS NOT NULL AND c.hidden = 0 AND c.kind = 'image'
           ORDER BY c.rating DESC, c.taken_at DESC LIMIT 1)) AS cover FROM trips t`,
   );
   return Object.fromEntries(rows.filter((r) => r.cover).map((r) => [r.id, r.cover as string]));
@@ -333,7 +379,7 @@ export async function tripCovers(db: Db): Promise<Record<string, string>> {
 export async function tripCoverCrops(db: Db): Promise<Record<string, Crop>> {
   const rows = await db.all<{ id: string; cx: number | null; cy: number | null; cs: number | null }>(
     `SELECT t.id, t.cover_crop_x AS cx, t.cover_crop_y AS cy, t.cover_crop_size AS cs FROM trips t
-     WHERE EXISTS (SELECT 1 FROM captures c WHERE c.id = t.cover_capture_id AND c.photo_id IS NOT NULL)`,
+     WHERE EXISTS (SELECT 1 FROM library_captures c WHERE c.id = t.cover_capture_id AND c.photo_id IS NOT NULL)`,
   );
   return Object.fromEntries(
     rows.flatMap((r) => {
@@ -463,13 +509,13 @@ export async function regionTargets(
     .map(({ tier: _t, seen, ...r }) => ({ ...r, seen: !!seen }));
 }
 
-/** Rows of `captures` for these photos, a batch at a time: SQLite caps the values one query may hold. */
+/** Rows of `library_captures` for these photos, a batch at a time: SQLite caps the values one query may hold. */
 async function capturesAmong<T>(db: Db, columns: string, where: string, photoIds: string[]): Promise<T[]> {
   const rows: T[] = [];
   await inBatches(photoIds, 5000, async (batch) => {
     rows.push(
       ...(await db.all<T>(
-        `SELECT ${columns} FROM captures WHERE ${where}photo_id IN (${batch.map(() => "?").join(",")})`,
+        `SELECT ${columns} FROM library_captures WHERE ${where}photo_id IN (${batch.map(() => "?").join(",")})`,
         batch,
       )),
     );

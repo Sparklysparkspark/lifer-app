@@ -30,7 +30,7 @@ export function useScopedPhotos(only: { albumId: string } | { tripId: string }) 
   const { colors } = useTheme();
   const { photos: view, updatePhotos: update, clearPhotosFilters } = useCollectionView();
   const [photos, setPhotos] = useState<ShapedPhoto[] | null>(null);
-  const filter = { ...galleryFilter(view, app.mode === "paired"), ...only };
+  const filter = { ...galleryFilter(view, app.mode === "paired"), ...only, scope: "library" as const };
   const filterKey = JSON.stringify(filter);
   const filtersOn = galleryFilterCount(view);
   const onPinch = useGridPinch(view, update);

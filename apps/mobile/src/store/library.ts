@@ -165,11 +165,17 @@ export const speciesPhotos = (
     [scientificName, limit],
   );
 
-export const photoCount = async (db: Db): Promise<number> =>
-  Number((await db.get<{ n: number }>(`SELECT count(*) AS n FROM captures WHERE ${SHOWN}`))?.n ?? 0);
+export const photoCount = async (db: Db, scope: "wildlife" | "library" = "wildlife"): Promise<number> =>
+  Number(
+    (
+      await db.get<{ n: number }>(
+        `SELECT count(*) AS n FROM ${scope === "library" ? "library_captures" : "captures"} WHERE ${SHOWN}`,
+      )
+    )?.n ?? 0,
+  );
 
 export async function captureByPhoto(db: Db, photoId: string): Promise<CaptureRow | null> {
-  const r = await db.get<RawCapture>("SELECT * FROM captures WHERE photo_id = ? LIMIT 1", [photoId]);
+  const r = await db.get<RawCapture>("SELECT * FROM library_captures WHERE photo_id = ? LIMIT 1", [photoId]);
   return r ? captureFrom(r) : null;
 }
 
@@ -332,8 +338,8 @@ interface RawTrip {
 
 export async function listTrips(db: Db, today: string): Promise<TripRow[]> {
   const rows = await db.all<RawTrip>(
-    `SELECT t.*, (SELECT count(*) FROM captures c WHERE c.trip_id = t.id AND c.photo_id IS NOT NULL) AS photos,
-       (SELECT count(DISTINCT c.scientific_name) FROM captures c WHERE c.trip_id = t.id) AS species
+    `SELECT t.*, (SELECT count(*) FROM library_captures c WHERE c.trip_id = t.id AND c.photo_id IS NOT NULL) AS photos,
+       (SELECT count(DISTINCT c.scientific_name) FROM library_captures c WHERE c.trip_id = t.id) AS species
      FROM trips t ORDER BY COALESCE(t.start_date, '') DESC, t.name COLLATE NOCASE`,
   );
   return rows.map((r) => ({
