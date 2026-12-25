@@ -11,7 +11,7 @@ local STAMPED = require "AppName"
 local LiferApi = {}
 
 LiferApi.PLUGIN_ID = "app.lifer.lightroom-classic"
-LiferApi.SCOPES = { "userdata.read", "imports.write", "identify" }
+LiferApi.SCOPES = { "userdata.read", "userdata.write", "imports.write", "identify" }
 LiferApi.DEFAULT_ADDRESS = "http://127.0.0.1:4310"
 
 local KEY_NAME = "lifer-api-key"

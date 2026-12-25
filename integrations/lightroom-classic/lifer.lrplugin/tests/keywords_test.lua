@@ -38,6 +38,45 @@ eq(w[1][1], "lifer", "lifer first")
 eq(w[2][1], "target", "then target")
 eq(#Keywords.statuses({ scientificName = "x y", state = "photographed", bestRating = 5 }, "flat"), 0, "good photo")
 
+-- Events and tags, under the product plan's roots, renamed roots, and flat.
+local k = function(t) return table.concat(t, "|") end
+eq(k(Keywords.forEvent("Spring Final", "tree")), "Events|Spring Final", "event tree")
+eq(k(Keywords.forEvent("Spring Final", "flat")), "Spring Final", "event flat")
+eq(k(Keywords.forTag("Team|Lions", "tree")), "Teams|Lions", "team")
+eq(k(Keywords.forTag("Player|Sam Lee", "tree")), "Players|Sam Lee", "player")
+eq(k(Keywords.forTag("Camera|Night", "tree")), "Camera|Night", "facet A|B is A > B")
+eq(k(Keywords.forTag("flight shot", "tree")), "flight shot", "plain tag at the top")
+eq(k(Keywords.forTag("Team|Lions", "flat")), "Lions", "team flat")
+eq(k(Keywords.forTag("Camera|Night", "flat")), "Night", "facet flat")
+eq(k(Keywords.forTag("flight shot", "flat")), "flight shot", "plain flat")
+local roots = { event = "Shoots > Events", team = "Clubs", player = " ", species = "Animals > Wild" }
+eq(k(Keywords.forEvent("Final", "tree", roots)), "Shoots|Events|Final", "renamed event root")
+eq(k(Keywords.forTag("Team|Lions", "tree", roots)), "Clubs|Lions", "renamed team root")
+eq(k(Keywords.forTag("Player|Sam Lee", "tree", roots)), "Players|Sam Lee", "blank root keeps the default")
+eq(k(Keywords.forSpecies(heron, "tree", roots)), "Animals|Wild|Ardea herodias", "renamed species root")
+eq(k(Keywords.forSpecies(heron, "flat", roots)), "Ardea herodias", "flat ignores roots")
+
+-- The picker's search across kinds.
+local mixed = {
+  { kind = "tag", name = "Lion dance" },
+  { kind = "player", name = "Sam Lee", number = 23 },
+  { kind = "team", name = "Lions" },
+  { kind = "event", name = "Lions v Bears", year = 2026 },
+  { kind = "species", name = "Lion", alt = "Panthera leo" },
+  { kind = "team", name = "Sea Lions" },
+}
+local names = function(found) local o = {} for i, e in ipairs(found) do o[i] = e.name end return table.concat(o, "|") end
+eq(names(Keywords.searchAll(mixed, "lion", 10)), "Lion|Lions v Bears|Lions|Sea Lions|Lion dance", "grouped by kind, starts first")
+eq(names(Keywords.searchAll(mixed, "panthera", 10)), "Lion", "species by scientific name")
+eq(names(Keywords.searchAll(mixed, "#23", 10)), "Sam Lee", "number")
+eq(names(Keywords.searchAll(mixed, "#7", 10)), "", "no such number")
+eq(#Keywords.searchAll(mixed, "", 3), 3, "capped")
+eq(Keywords.label(mixed[2]), "Player: Sam Lee #23", "player label")
+eq(Keywords.label(mixed[4]), "Event: Lions v Bears (2026)", "event label")
+eq(Keywords.label(mixed[5]), "Species: Lion (Panthera leo)", "species label")
+eq(Keywords.label({ kind = "tag", name = "Night", facet = "Camera" }), "Camera: Night", "facet label")
+eq(Keywords.label(mixed[1]), "Tag: Lion dance", "tag label")
+
 -- Search
 local list = { { scientificName = "Ardea alba" }, { scientificName = "Egretta thula" }, { scientificName = "Ardea herodias" } }
 eq(#Keywords.search(list, "ardea", 10), 2, "prefix")
