@@ -696,6 +696,10 @@ const DecisionSchema = Type.Object({
   rowKey: Nullable(Type.Unknown()),
   sourceKey: Nullable(Type.Unknown()),
   detail: Nullable(Type.Unknown()),
+  // A photo row's photo as it is now, for the review list; null once it's gone.
+  photo: Nullable(
+    Type.Object({ id: Nullable(Type.String()), file: Nullable(Type.String()), takenAt: Nullable(Type.String()) }),
+  ),
 });
 
 // Only a database the shell started on this computer. No query string: pg lets ?host= and
@@ -762,7 +766,9 @@ export async function libraryMergeRoutes(fastify: FastifyInstance): Promise<void
       preValidation: requireAuth,
       schema: {
         querystring: Type.Object({
+          // One action, or several joined by commas.
           action: Type.Optional(Type.String({ maxLength: 40 })),
+          table: Type.Optional(Type.String({ maxLength: 63 })),
           after: Type.Optional(Type.Integer({ minimum: 0 })),
           limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
         }),
@@ -770,14 +776,20 @@ export async function libraryMergeRoutes(fastify: FastifyInstance): Promise<void
       },
     },
     async (request) => {
-      const { action, after = 0, limit = 100 } = request.query;
+      const { action, table, after = 0, limit = 100 } = request.query;
       const state = await getInstallSetting<MergeState>(pool, STATE_KEY);
       if (!state) return { items: [] };
       const res = await pool.query(
-        `SELECT id::int, table_name AS table, action, row_key AS "rowKey", source_key AS "sourceKey", detail
-         FROM library_merge_log WHERE merge_id = $1 AND id > $2 AND ($3::text IS NULL OR action = $3)
-         ORDER BY id LIMIT $4`,
-        [state.mergeId, after, action ?? null, limit],
+        `SELECT l.id::int, l.table_name AS table, l.action, l.row_key AS "rowKey", l.source_key AS "sourceKey", l.detail,
+                (SELECT json_build_object('id', c.current_photo_id, 'takenAt', c.taken_at,
+                          'file', (SELECT o.ref FROM originals o WHERE o.capture_id = c.id ORDER BY o.id LIMIT 1))
+                   FROM captures_all c
+                  WHERE c.id = CASE WHEN l.table_name = 'captures_all' THEN (l.row_key->>'id')::uuid END) AS photo
+         FROM library_merge_log l
+         WHERE l.merge_id = $1 AND l.id > $2 AND ($3::text[] IS NULL OR l.action = ANY($3))
+           AND ($4::text IS NULL OR l.table_name = $4)
+         ORDER BY l.id LIMIT $5`,
+        [state.mergeId, after, action ? action.split(",") : null, table ?? null, limit],
       );
       return { items: res.rows };
     },

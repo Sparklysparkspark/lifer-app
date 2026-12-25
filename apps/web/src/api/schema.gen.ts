@@ -21501,6 +21501,7 @@ export interface paths {
       parameters: {
         query?: {
           action?: string;
+          table?: string;
           after?: number;
           limit?: number;
         };
@@ -21524,6 +21525,11 @@ export interface paths {
                 rowKey: unknown | null;
                 sourceKey: unknown | null;
                 detail: unknown | null;
+                photo: {
+                  id: string | null;
+                  file: string | null;
+                  takenAt: string | null;
+                } | null;
               }[];
             };
           };

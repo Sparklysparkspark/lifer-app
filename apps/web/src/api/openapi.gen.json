@@ -22012,6 +22012,7 @@
         "tags": ["library"],
         "parameters": [
           { "name": "action", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 40 } },
+          { "name": "table", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 63 } },
           { "name": "after", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } },
           {
             "name": "limit",
@@ -22033,14 +22034,28 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["id", "table", "action", "rowKey", "sourceKey", "detail"],
+                        "required": ["id", "table", "action", "rowKey", "sourceKey", "detail", "photo"],
                         "properties": {
                           "id": { "type": "integer" },
                           "table": { "type": "string" },
                           "action": { "type": "string" },
                           "rowKey": { "anyOf": [{}, { "type": "null" }] },
                           "sourceKey": { "anyOf": [{}, { "type": "null" }] },
-                          "detail": { "anyOf": [{}, { "type": "null" }] }
+                          "detail": { "anyOf": [{}, { "type": "null" }] },
+                          "photo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["id", "file", "takenAt"],
+                                "properties": {
+                                  "id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "file": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "takenAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          }
                         }
                       }
                     }
