@@ -1000,6 +1000,59 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.",
     },
   },
+  "/sports/teams": { post: { summary: "Add a team", description: "409 with `name_taken` for a name already used." } },
+  "/sports/teams/{id}": {
+    patch: { summary: "Change a team", description: "A new name renames the Team tag on every photo with it." },
+    delete: {
+      summary: "Delete a team",
+      description:
+        "Takes its Team tag off its photos; players and their tags stay. Send `removed` to POST /sports/restore to undo.",
+    },
+  },
+  "/sports/players/{id}": {
+    patch: {
+      summary: "Rename a player",
+      description:
+        "Renames the Player tag on every photo with it. 409 with `name_taken` and a `suggestion` when another player has the name.",
+    },
+    delete: {
+      summary: "Delete a player",
+      description: "Takes the Player tag off their photos. Send `removed` to POST /sports/restore to undo.",
+    },
+  },
+  "/sports/restore": {
+    post: { summary: "Undo a team or player delete", description: "The restored team or player gets a new `id`." },
+  },
+  "/sports/teams/{id}/roster": {
+    post: {
+      summary: "Add a player to a roster",
+      description: "Finds or creates the player by name, or updates their number and position on the roster.",
+    },
+  },
+  "/sports/roster/{id}": {
+    delete: { summary: "Take a player off a roster", description: "The player and their tags stay." },
+  },
+  "/sports/teams/{id}/roster/preview": {
+    post: {
+      summary: "Preview a roster file",
+      description:
+        "What the file holds and its problems by line; nothing is saved. More than one entry in `teams` means the import must name the `team` it means.",
+    },
+  },
+  "/sports/teams/{id}/roster/import": {
+    post: {
+      summary: "Import a roster file",
+      description:
+        "Saves the file's good lines; places on the roster that the file leaves out stay. 400 with `pick_team` when the file names more than one team and none is picked, `bad_file` when it can't be read.",
+    },
+  },
+  "/sports/apply": {
+    post: {
+      summary: "Tag photos with a team or player",
+      description: "Send the answer's `applied` to POST /sports/apply/undo to take it back.",
+    },
+  },
+  "/sports/apply/undo": { post: { summary: "Undo tagging photos with a team or player" } },
 };
 
 // Every error response has this shape: `error` is a message to show a person, and `code`, when
