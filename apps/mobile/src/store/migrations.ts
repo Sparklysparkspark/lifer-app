@@ -246,6 +246,58 @@ export const MIGRATIONS: string[] = [
   // what the hub no longer has once a later run reaches the end of the feed.
   `
   CREATE TABLE capture_sweep (id TEXT PRIMARY KEY) WITHOUT ROWID;
+  `, // Photos in every mode (sync protocol 4). The table is captures_all; captures stays the Wildlife
+  // rows, writable through triggers, and library_captures is the rows of the modes switched on.
+  `
+  CREATE TABLE captures_all (
+    id TEXT PRIMARY KEY,
+    photo_id TEXT,
+    scientific_name TEXT,
+    taken_at TEXT,
+    location_label TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
+    rating INTEGER,
+    region_id TEXT,
+    trip_id TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT 'image',
+    width INTEGER,
+    height INTEGER,
+    lat REAL,
+    lon REAL,
+    camera_model TEXT,
+    focal_length_mm REAL,
+    raw TEXT,
+    domain TEXT NOT NULL DEFAULT 'wildlife'
+  );
+  INSERT INTO captures_all (id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id, trip_id, hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw)
+    SELECT id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id, trip_id, hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw FROM captures;
+  DROP TABLE captures;
+  CREATE INDEX captures_taken ON captures_all (taken_at DESC);
+  CREATE INDEX captures_species ON captures_all (scientific_name, taken_at DESC);
+  CREATE INDEX captures_trip ON captures_all (trip_id);
+  CREATE INDEX captures_photo ON captures_all (photo_id);
+  CREATE TABLE modes_on (mode TEXT PRIMARY KEY) WITHOUT ROWID;
+  INSERT INTO modes_on (mode) VALUES ('wildlife');
+  CREATE VIEW captures AS SELECT * FROM captures_all WHERE domain = 'wildlife';
+  CREATE VIEW library_captures AS SELECT * FROM captures_all WHERE domain IN (SELECT mode FROM modes_on);
+  CREATE TRIGGER captures_insert INSTEAD OF INSERT ON captures BEGIN
+    INSERT INTO captures_all (id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id, trip_id, hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw)
+    VALUES (NEW.id, NEW.photo_id, NEW.scientific_name, NEW.taken_at, NEW.location_label, COALESCE(NEW.tags, '[]'),
+      NEW.rating, NEW.region_id, NEW.trip_id, COALESCE(NEW.hidden, 0), COALESCE(NEW.kind, 'image'), NEW.width,
+      NEW.height, NEW.lat, NEW.lon, NEW.camera_model, NEW.focal_length_mm, NEW.raw);
+  END;
+  CREATE TRIGGER captures_update INSTEAD OF UPDATE ON captures BEGIN
+    UPDATE captures_all SET id = NEW.id, photo_id = NEW.photo_id, scientific_name = NEW.scientific_name,
+      taken_at = NEW.taken_at, location_label = NEW.location_label, tags = NEW.tags, rating = NEW.rating,
+      region_id = NEW.region_id, trip_id = NEW.trip_id, hidden = NEW.hidden, kind = NEW.kind, width = NEW.width,
+      height = NEW.height, lat = NEW.lat, lon = NEW.lon, camera_model = NEW.camera_model,
+      focal_length_mm = NEW.focal_length_mm, raw = NEW.raw, domain = NEW.domain
+    WHERE id = OLD.id;
+  END;
+  CREATE TRIGGER captures_delete INSTEAD OF DELETE ON captures BEGIN
+    DELETE FROM captures_all WHERE id = OLD.id;
+  END;
   `,
 ];
 

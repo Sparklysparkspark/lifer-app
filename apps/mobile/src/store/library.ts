@@ -23,7 +23,10 @@ export interface CaptureChange {
   id: string;
   deletedAt: string | null;
   hiddenAt: string | null;
-  scientificName: string;
+  /** Null only outside Wildlife. */
+  scientificName: string | null;
+  /** The photo's mode; left out by a hub before protocol 3: wildlife. */
+  domain?: string;
   takenAt: string | null;
   tags: string[];
   qualityRating: number | null;
@@ -50,17 +53,18 @@ export async function applyCaptureChanges(db: Db, items: CaptureChange[], purged
       purged.push(c.id);
       continue;
     }
-    await db.run("INSERT OR IGNORE INTO species (scientific_name) VALUES (?)", [c.scientificName]);
+    if (c.scientificName)
+      await db.run("INSERT OR IGNORE INTO species (scientific_name) VALUES (?)", [c.scientificName]);
     await db.run(
-      `INSERT INTO captures (id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id, trip_id,
-         hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO captures_all (id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id,
+         trip_id, hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw, domain)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET photo_id = excluded.photo_id, scientific_name = excluded.scientific_name,
          taken_at = excluded.taken_at, location_label = excluded.location_label, tags = excluded.tags,
          rating = excluded.rating, region_id = excluded.region_id, trip_id = excluded.trip_id,
          hidden = excluded.hidden, kind = excluded.kind, width = excluded.width, height = excluded.height,
          lat = excluded.lat, lon = excluded.lon, camera_model = excluded.camera_model,
-         focal_length_mm = excluded.focal_length_mm, raw = excluded.raw`,
+         focal_length_mm = excluded.focal_length_mm, raw = excluded.raw, domain = excluded.domain`,
       [
         c.id,
         c.photo?.id ?? null,
@@ -80,11 +84,12 @@ export async function applyCaptureChanges(db: Db, items: CaptureChange[], purged
         c.cameraModel ?? null,
         c.focalLengthMm ?? null,
         c.photo?.raw ?? null,
+        c.domain ?? "wildlife",
       ],
     );
   }
   for (const id of purged) {
-    await db.run("DELETE FROM captures WHERE id = ?", [id]);
+    await db.run("DELETE FROM captures_all WHERE id = ?", [id]);
     for (const t of ["capture_vectors", "capture_frames", "capture_backgrounds"])
       await db.run(`DELETE FROM ${t} WHERE capture_id = ?`, [id]);
     await db.run("DELETE FROM album_captures WHERE capture_id = ?", [id]);
