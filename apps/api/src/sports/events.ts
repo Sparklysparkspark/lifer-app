@@ -32,8 +32,9 @@ export interface EventRow extends SportsEvent {
 const CC_ORDER = BEST_PHOTO_ORDER.replaceAll("c.", "cc.");
 const SPORTS_PHOTOS = capturesFor(["sports"]);
 
-// The day an event is on: its own start, else its trip's.
-export const EVENT_DATE = `COALESCE((se.starts_at AT TIME ZONE 'UTC')::date, t.start_date)`;
+// The day an event is on: its trip's date, which is the local day (starts_at is an instant, so a
+// UTC cut of it moves an evening game in the Americas to the next day).
+export const EVENT_DATE = `COALESCE(t.start_date, (se.starts_at AT TIME ZONE 'UTC')::date)`;
 
 /** The teams of event `se`, home first, as JSON. */
 export const EVENT_TEAMS = `COALESCE((SELECT json_agg(json_build_object('teamId', et.team_id, 'side', et.side, 'name', tm.name)

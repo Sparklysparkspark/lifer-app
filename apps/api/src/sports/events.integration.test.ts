@@ -221,6 +221,18 @@ describe.skipIf(!url)("sports events and seasons", () => {
     expect((await db.query(`SELECT count(*)::int AS n FROM captures_all WHERE id = ANY($1)`, [ids])).rows[0].n).toBe(3);
   });
 
+  it("shows an evening game on its local day, not the UTC day its start falls on", async () => {
+    // 7 pm in Los Angeles is 02:00 UTC the next day.
+    const { tripId } = await json<{ tripId: string }>("POST", "/sports/events", {
+      date: "2026-03-14",
+      sport: "soccer",
+      startsAt: "2026-03-15T02:00:00Z",
+    });
+    expect((await event(tripId)).date).toBe("2026-03-14");
+    const day = await json<{ items: Event[] }>("GET", "/sports/events?from=2026-03-14&to=2026-03-14");
+    expect(day.items.map((e) => e.tripId)).toEqual([tripId]);
+  });
+
   it("offers import photos to the event they fit and splits the rest into new events, guessing from the venue", async () => {
     await db.query(
       `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date)
