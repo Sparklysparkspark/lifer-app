@@ -19,7 +19,9 @@ function ModeRow({ mode, onChange }: { mode: Mode; onChange: () => void }) {
   const example = examples?.[0]?.path;
   return (
     <li className="flex items-start gap-3 p-panel">
+      {/* Each mode's symbol in its own accent (theme.css), whatever the view. */}
       <svg
+        data-mode={mode}
         viewBox="0 0 24 24"
         className="mt-0.5 size-6 shrink-0 text-accent"
         fill="none"
