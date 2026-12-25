@@ -342,8 +342,17 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
     expect((await tagsOf(id)).sort()).toEqual(added);
     expect((await captureWriteData(USER, id))?.data.tags?.sort()).toEqual(added);
     await vi.waitFor(() => expect(syncCaptureXmpSidecarsLogged).toHaveBeenCalledWith(USER, id));
+    // The confirm is the user's word, so a connected app's re-send can't take the keywords away.
+    const sources = async () =>
+      (await db.query(`SELECT tag, source, state FROM capture_tag_sources WHERE capture_id = $1 ORDER BY tag`, [id]))
+        .rows;
+    expect(await sources()).toEqual([
+      { tag: "Make|Airbus", source: "user", state: "confirmed" },
+      { tag: "Model|Airbus A320neo", source: "user", state: "confirmed" },
+    ]);
 
     await post("/vehicles/photos/subject", { captureIds: [id], subjectId: a320neo, action: "reset" });
+    expect(await sources()).toEqual([]);
     expect(await tagsOf(id)).toEqual(["Registration|G-EUPT"]);
     expect((await captureWriteData(USER, id))?.data.tags).toEqual(["Registration|G-EUPT"]);
   });

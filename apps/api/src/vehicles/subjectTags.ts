@@ -9,6 +9,7 @@ import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { userModes } from "../lib/modes.js";
 import { refileCapture, ruleNamesVehicle } from "../uploads/managedFolders.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
+import { USER_SOURCE } from "../captures/tagSources.js";
 import { fullName, lineage, loadSubjects, matchSubjects, type Subject } from "./catalog.js";
 
 const MAKER_LEVELS = new Set(["make", "manufacturer"]);
@@ -40,14 +41,27 @@ export async function writeSubjectTags(userId: string, captureIds: readonly stri
     const wanted = r.confirmed.flatMap((id) => (byId.has(id) ? subjectTags(byId.get(id)!, byId) : []));
     const tags = [...new Set([...r.tags.filter((t) => !stale.includes(t)), ...wanted])];
     const same = tags.length === r.tags.length && tags.every((t) => r.tags.includes(t));
-    return same ? [] : [{ id: r.id, tags }];
+    const added = tags.filter((t) => !r.tags.includes(t));
+    const gone = r.tags.filter((t) => !tags.includes(t));
+    return same ? [] : [{ id: r.id, tags, added, gone }];
   });
+  // A confirm is the user's word: the keywords it adds become theirs, as a typed tag does, and
+  // taking it back drops that claim. Every subject tag is a facet tag.
   if (updates.length > 0)
     await pool.query(
-      `UPDATE captures_all c SET tags = ARRAY(SELECT jsonb_array_elements_text(v.tags))
-         FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, tags jsonb)
-        WHERE c.id = v.id AND c.user_id = $2`,
-      [JSON.stringify(updates), userId],
+      `WITH v AS (SELECT v.id, ARRAY(SELECT jsonb_array_elements_text(v.tags)) AS tags,
+                         ARRAY(SELECT jsonb_array_elements_text(v.added)) AS added,
+                         ARRAY(SELECT jsonb_array_elements_text(v.gone)) AS gone
+                    FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, tags jsonb, added jsonb, gone jsonb)),
+            upd AS (UPDATE captures_all c SET tags = v.tags FROM v
+                     WHERE c.id = v.id AND c.user_id = $2 RETURNING c.id, v.added, v.gone),
+            took AS (DELETE FROM capture_tag_sources s USING upd
+                      WHERE s.capture_id = upd.id
+                        AND (s.tag = ANY(upd.added) AND s.source <> $3 OR s.tag = ANY(upd.gone) AND s.source = $3))
+       INSERT INTO capture_tag_sources (capture_id, user_id, tag, source, state)
+       SELECT upd.id, $2, t, $3, 'confirmed' FROM upd, unnest(upd.added) t
+       ON CONFLICT (capture_id, source, tag) DO UPDATE SET state = 'confirmed', updated_at = now()`,
+      [JSON.stringify(updates), userId, USER_SOURCE],
     );
   return updates.map((u) => u.id);
 }
