@@ -200,6 +200,12 @@ describe.skipIf(!url)("Lightroom library feed", () => {
     expect((await get()).body.restored).toEqual([]);
   });
 
+  it("never rejects what was in the Trash before Keep in step was agreed", async () => {
+    const old = await photo("trashedBefore", `${ROOT}/Animals/Ducks/IMG_6.jpg`, 7200, true);
+    await db.query(`UPDATE captures_all SET deleted_at = now() - interval '2 hours' WHERE id = $1`, [old]);
+    expect((await get()).body.trashed).toEqual([]);
+  });
+
   it("files photos into the picked albums' collections, adding and taking off", async () => {
     const album = async (name: string) =>
       (await db.query<{ id: string }>(`INSERT INTO albums (user_id, name) VALUES ($1, $2) RETURNING id`, [USER, name]))

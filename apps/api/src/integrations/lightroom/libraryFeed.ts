@@ -89,17 +89,19 @@ export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PA
   return out;
 }
 
-/** The catalogue's photos moved to Lifer's Trash and not yet rejected in Lightroom, and those back
- *  out of it that still are. */
+/** The catalogue's photos moved to Lifer's Trash since Keep in step was agreed and not yet rejected in
+ *  Lightroom, and those back out of it that still are. */
 export async function trashChanges(userId: string, cat: Catalog, limit = LIBRARY_PAGE) {
+  if (!cat.adds_since) return { trashed: [], restored: [] };
   const rows = (
     await pool.query<{ id: string; path: string; trashed: boolean }>(
       `SELECT c.id, lp.path, c.deleted_at IS NOT NULL AS trashed
        FROM lightroom_photos lp JOIN captures_all c ON c.id = lp.capture_id
        WHERE lp.user_id = $1 AND lp.catalog_uuid = $2
-         AND (CASE WHEN c.deleted_at IS NOT NULL THEN ${LAST("trash")} IS DISTINCT FROM '1' ELSE ${LAST("trash")} = '1' END)
+         AND (CASE WHEN c.deleted_at IS NOT NULL THEN c.deleted_at > $4 AND ${LAST("trash")} IS DISTINCT FROM '1'
+                   ELSE ${LAST("trash")} = '1' END)
        ORDER BY c.updated_at, c.id LIMIT $3`,
-      [userId, cat.catalog_uuid, limit],
+      [userId, cat.catalog_uuid, limit, cat.adds_since],
     )
   ).rows;
   return {
