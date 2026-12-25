@@ -20,6 +20,7 @@ import {
   listPlayers,
   listTeams,
   ownsTeam,
+  playerDetail,
   putRosterLine,
   renamePlayer,
   restore,
@@ -207,6 +208,38 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
     "/sports/players",
     { preValidation: requireAuth, schema: { response: replies(Type.Object({ players: Type.Array(Player) })) } },
     async (request) => ({ players: await withTransaction((db) => listPlayers(db, request.user!.id)) }),
+  );
+
+  // A player's teams and numbers over time, and the events their photos are in, for the Player page.
+  app.get(
+    "/sports/players/:id",
+    {
+      preValidation: requireAuth,
+      config: notFoundOnInvalidId("Player not found"),
+      schema: {
+        params: IdParams,
+        response: replies(
+          Type.Object({
+            player: Player,
+            photoCount: Type.Integer({ description: "Photos with the player's tag, in an event or not" }),
+            places: Type.Array(
+              Type.Object({
+                teamId: Uuid(),
+                team: Type.String(),
+                seasonId: Nullable(Uuid()),
+                season: Nullable(Type.String()),
+                number: Nullable(Type.String()),
+                position: Nullable(Type.String()),
+              }),
+            ),
+            events: Type.Array(Type.Object({ tripId: Uuid(), seasonId: Nullable(Uuid()), photoCount: Type.Integer() })),
+          }),
+        ),
+      },
+    },
+    async (request, reply) =>
+      (await playerDetail(pool, request.user!.id, request.params.id)) ??
+      reply.code(404).send({ error: "Player not found" }),
   );
 
   app.patch(

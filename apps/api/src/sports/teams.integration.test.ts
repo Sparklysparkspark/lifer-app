@@ -179,6 +179,31 @@ describe.skipIf(!url)("sports teams, players and rosters", () => {
     expect(second).toEqual(first);
   });
 
+  it("answers a player's teams and numbers and the events their photos are in", async () => {
+    const team = (await call("POST", "/sports/teams", { sport: "soccer", name: "Hill Foxes" })).json();
+    const line = (await call("POST", `/sports/teams/${team.id}/roster`, { name: "Kim Park", number: "7" })).json();
+    const trip = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind) VALUES ($1, 'Foxes v Hawks', '/nowhere', '/nowhere', 'event') RETURNING id`,
+      [USER],
+    );
+    await db.query(`INSERT INTO sports_events (trip_id, user_id, sport) VALUES ($1, $2, 'soccer')`, [
+      trip.rows[0].id,
+      USER,
+    ]);
+    await db.query(`UPDATE captures_all SET trip_id = $2 WHERE id = $1`, [managed, trip.rows[0].id]);
+    await call("POST", "/sports/apply", { captureIds: [managed, plain], playerId: line.playerId });
+    const res = await call("GET", `/sports/players/${line.playerId}`);
+    expect(res.json()).toEqual({
+      player: { id: line.playerId, name: "Kim Park" },
+      photoCount: 2,
+      places: [{ teamId: team.id, team: "Hill Foxes", seasonId: null, season: null, number: "7", position: null }],
+      events: [{ tripId: trip.rows[0].id, seasonId: null, photoCount: 1 }],
+    });
+    await db.query(`UPDATE captures_all SET trip_id = NULL WHERE id = $1`, [managed]);
+    const other = await app.inject({ method: "GET", url: `/api/sports/players/${line.playerId}`, headers: { "x-user": "other" } });
+    expect(other.statusCode).toBe(404);
+  });
+
   it("imports a 300-line roster, exports the same bytes, and names duplicate lines in the preview", async () => {
     const team = (await call("POST", "/sports/teams", { sport: "basketball", name: "Ridge Owls" })).json();
     const season = await db.query<{ id: string }>(

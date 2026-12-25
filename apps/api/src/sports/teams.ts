@@ -204,6 +204,36 @@ export async function listPlayers(db: Db, userId: string): Promise<{ id: string;
   return res.rows;
 }
 
+/** One player: their roster places, newest season first, and the events their photos are in. */
+export async function playerDetail(db: Db, userId: string, id: string) {
+  const player = (
+    await db.query<{ id: string; name: string }>(`SELECT id, name FROM players WHERE id = $1 AND user_id = $2`, [
+      id,
+      userId,
+    ])
+  ).rows[0];
+  if (!player) return null;
+  const places = await db.query(
+    `SELECT r.team_id AS "teamId", t.name AS team, r.season_id AS "seasonId", s.name AS season, r.number, r.position
+       FROM roster r JOIN teams t ON t.id = r.team_id LEFT JOIN seasons s ON s.id = r.season_id
+      WHERE r.player_id = $1 AND r.user_id = $2
+      ORDER BY s.starts_on DESC NULLS LAST, lower(s.name), lower(t.name)`,
+    [id, userId],
+  );
+  const tag = [facetTag("Player", player.name)];
+  const events = await db.query(
+    `SELECT se.trip_id AS "tripId", se.season_id AS "seasonId", count(*)::int AS "photoCount"
+       FROM library_captures c JOIN sports_events se ON se.trip_id = c.trip_id
+      WHERE c.user_id = $1 AND c.tags @> $2::text[] GROUP BY 1, 2`,
+    [userId, tag],
+  );
+  const total = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM library_captures WHERE user_id = $1 AND tags @> $2::text[]`,
+    [userId, tag],
+  );
+  return { player, photoCount: total.rows[0]!.n, places: places.rows, events: events.rows };
+}
+
 export async function renamePlayer(
   db: Db,
   userId: string,
