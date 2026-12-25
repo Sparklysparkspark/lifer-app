@@ -826,7 +826,11 @@ fn with_stage<T>(job: &Job, f: impl FnOnce(&Servers) -> Result<T, String>) -> Re
         work,
         password: String::new(),
     };
+    // A quit or crash mid-check can leave it running from the last run.
     crate::embedded_db::clear_stale_lock_if_dead(&data);
+    if data.join("postmaster.pid").exists() {
+        pg_upgrade::stop_server(&bin, &data);
+    }
     servers
         .start(&bin, &data, servers.new_port, "server.log")
         .map_err(|e| {
@@ -2870,6 +2874,31 @@ mod tests {
         let mut out = BTreeMap::new();
         walk(root, root, &mut out);
         out
+    }
+
+    #[test]
+    #[ignore = "set LIFER_BRING_OVER_PG to a PostgreSQL install folder"]
+    fn a_check_resumed_after_a_quit_stops_the_copys_server_it_left_running() {
+        let dir = scratch("recheck");
+        let mut job = job_in(&dir, 0);
+        lifer_fixture(&job);
+        job.pg_major = pg_upgrade::data_major(&job.source_data()).unwrap();
+        let no_migrations = |_: &str| Ok(());
+        run(&job, &no_migrations).expect("the first run");
+        // Quit mid-check: the copy's server still runs and the record says Verifying.
+        query_keep(&job, &job.stage(), "SELECT 1", true);
+        let staged = job.stage().join("app-data/postgres-data");
+        assert!(staged.join("postmaster.pid").exists());
+        let mut state = job.read_state().unwrap();
+        state.phase = Phase::Verifying;
+        job.write_state(&state).unwrap();
+        let again = run(&job, &no_migrations);
+        if staged.join("postmaster.pid").exists() {
+            pg_upgrade::stop_server(&job.install.as_ref().unwrap().join("bin"), &staged);
+        }
+        again.expect("the resumed run");
+        assert_eq!(job.read_state().unwrap().phase, Phase::Ready);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
