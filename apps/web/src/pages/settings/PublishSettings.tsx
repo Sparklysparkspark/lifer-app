@@ -112,7 +112,7 @@ function DestinationRow({ dest, onOpen, onChanged }: { dest: Destination; onOpen
           variant="ghost"
           size="sm"
           onClick={onOpen}
-          title={dest.name}
+          tooltip={{ label: dest.name }}
           className="-ml-2 max-w-full min-w-0 !justify-start gap-2"
         >
           <KindIcon kind={dest.kind} />

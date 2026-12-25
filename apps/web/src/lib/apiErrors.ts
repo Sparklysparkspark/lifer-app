@@ -62,6 +62,7 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   pick_team: "errors.api.pick_team",
   no_species: "errors.api.no_species",
   not_in_lifer: "errors.api.not_in_lifer",
+  drive_missing: "errors.api.drive_missing",
   other_photo: "errors.api.other_photo",
   not_read: "errors.api.not_read",
   not_confirmed: "errors.api.not_confirmed",

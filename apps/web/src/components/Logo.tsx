@@ -18,7 +18,7 @@ export function Logo({ variant = "wordmark", className }: LogoProps) {
     );
     if (variant === "icon") return mark;
     return (
-      <span className="inline-flex items-center gap-2 text-lg font-semibold text-ink" aria-label={appName()}>
+      <span className="inline-flex items-center gap-2 text-title-3 font-semibold text-ink" aria-label={appName()}>
         {mark}
         {appName()}
       </span>

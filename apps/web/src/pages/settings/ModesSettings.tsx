@@ -91,7 +91,7 @@ export default function ModesSettings() {
                   data-mode={mode}
                   aria-hidden="true"
                   viewBox="0 0 24 24"
-                  className="h-[18px] w-[18px] shrink-0 text-accent"
+                  className="h-4.5 w-4.5 shrink-0 text-accent"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.6"

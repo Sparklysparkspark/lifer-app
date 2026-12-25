@@ -820,6 +820,7 @@
       "pick_team": "The file names more than one team. Pick one first.",
       "no_species": "Give this photo a species in {appName} first.",
       "not_in_lifer": "{appName} doesn't have this photo.",
+      "drive_missing": "The drive {appName} keeps edits on isn't connected. Connect it, then publish again.",
       "other_photo": "That file is already a version of another photo.",
       "not_read": "{appName} hasn't read that Lightroom catalogue yet.",
       "not_confirmed": "Preview this destination and press Publish first.",
