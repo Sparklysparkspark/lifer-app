@@ -236,6 +236,10 @@ and 2 don't change what anyone sees for a Wildlife account and can land before t
   5. the account sheet and Settings with Wildlife off (no Stats or Regions rows; the Remove offline identification row
      when its files are still on the phone).
   Check the SF Symbol and Material names used here exist in the current sets; note any swap in this plan.
+  **Done.** `node docs/plans/mod-7-phone-mockups/src/build.mjs` renders 24 PNGs (`ios-` and `android-`, each with a
+  `-dark` twin). Checked: `mappin.and.ellipse` and `photo.on.rectangle.angled` exist in `sf-symbols-typescript` 2.2.0
+  (SF Symbols 7); `place` and `photo_library` exist in `expo-symbols`' Material list. No swaps. Open point: General
+  alone is two tabs, below Material's three-destination minimum for a navigation bar.
 - **UX rules:** T6, MR1, MR2, MR3, MR7, MR13, and the extremes rule.
 - **Gate:** the owner looks at them before wave 3 starts.
 

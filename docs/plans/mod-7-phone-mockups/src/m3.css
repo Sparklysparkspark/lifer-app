@@ -1,0 +1,96 @@
+/* Lifer's palette as Material 3 colour roles, for the Android mockups. */
+@import url("https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap");
+:root {
+  --primary: #586450;
+  --on-primary: #ffffff;
+  --primary-container: #dce6cf;
+  --on-primary-container: #161f10;
+  --secondary-container: #e2e4d5;
+  --on-secondary-container: #1a1d14;
+  --background: #f6eedc;
+  --surface: #fbf7ee;
+  --surface-container: #f1e8d4;
+  --surface-container-high: #ebe2cd;
+  --on-surface: #242c34;
+  --on-surface-variant: #4f5a5e;
+  --outline: #7b8278;
+  --outline-variant: #d9cfb8;
+  --inverse-surface: #2f3530;
+  --inverse-on-surface: #eef0e6;
+  --inverse-primary: #bcc9ae;
+  --error: #b3261e;
+  /* The only corner sizes used: each kind of element always takes the same one. */
+  --r-xs: 4px;   /* menus, snackbars, text fields */
+  --r-sm: 8px;   /* chips */
+  --r-md: 12px;  /* cards, album and trip covers */
+  --r-lg: 16px;  /* floating action button */
+  --r-xl: 28px;  /* sheets, dialogs, search bar */
+  --r-full: 999px; /* buttons, segmented buttons, switches, badges, avatars */
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #d8d4ca; font-family: Roboto, system-ui, sans-serif; color: var(--on-surface); }
+button { font-family: inherit; }
+.phone { width: 412px; height: 915px; position: relative; overflow: hidden; background: var(--background); }
+.statusgap { height: 32px; }
+.icon { width: 24px; height: 24px; flex-shrink: 0; }
+.searchbar { margin: 4px 16px 0; height: 56px; border-radius: var(--r-xl); background: var(--surface-container-high); display: flex; align-items: center; gap: 12px; padding: 0 4px 0 16px; }
+.searchbar span.ph { flex: 1; font-size: 16px; color: var(--on-surface-variant); }
+.avatar { width: 32px; height: 32px; border-radius: var(--r-full); background: var(--primary); color: var(--on-primary); font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center; margin: 0 8px; }
+.topbar { height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 4px; }
+.topbar h1 { flex: 1; margin: 0 0 0 12px; font-size: 22px; font-weight: 400; }
+.iconbtn { width: 48px; height: 48px; border: 0; background: transparent; border-radius: var(--r-full); display: flex; align-items: center; justify-content: center; }
+.chips { display: flex; gap: 8px; padding: 12px 16px 0; overflow: hidden; }
+.chip { height: 32px; border-radius: var(--r-sm); border: 1px solid var(--outline); background: transparent; color: var(--on-surface-variant); font-size: 14px; font-weight: 500; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
+.chip.on { border: 0; background: var(--secondary-container); color: var(--on-secondary-container); padding-left: 8px; }
+.chip.tonal { border: 0; background: var(--primary-container); color: var(--on-primary-container); padding-left: 8px; }
+.count { min-width: 18px; height: 18px; border-radius: var(--r-full); background: var(--primary); color: var(--on-primary); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+.navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: var(--surface-container); display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 12px; }
+.navbar a { text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--on-surface-variant); font-size: 12px; font-weight: 500; }
+.navbar .pill { width: 64px; height: 32px; border-radius: var(--r-full); display: flex; align-items: center; justify-content: center; }
+.navbar a.on { color: var(--on-secondary-container); font-weight: 700; }
+.navbar a.on .pill { background: var(--secondary-container); }
+.label-sm { font-size: 14px; font-weight: 500; color: var(--on-surface-variant); }
+.list { display: flex; flex-direction: column; }
+.item { min-height: 56px; display: flex; align-items: center; gap: 16px; padding: 8px 24px 8px 16px; }
+.item .text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.item .t { font-size: 16px; }
+.item .s { font-size: 14px; color: var(--on-surface-variant); }
+.subheader { font-size: 14px; font-weight: 500; color: var(--primary); padding: 16px 16px 8px; }
+.divider { height: 1px; background: var(--outline-variant); margin: 8px 0; }
+.switch { width: 52px; height: 32px; border-radius: var(--r-full); background: var(--primary); position: relative; flex-shrink: 0; }
+.switch::after { content: ""; position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: var(--r-md); background: var(--on-primary); }
+.switch.off { background: var(--surface-container-high); border: 2px solid var(--outline); }
+.switch.off::after { left: 6px; right: auto; top: 6px; width: 16px; height: 16px; background: var(--outline); }
+.radio { width: 20px; height: 20px; border-radius: var(--r-full); border: 2px solid var(--on-surface-variant); flex-shrink: 0; position: relative; }
+.radio.on { border-color: var(--primary); }
+.radio.on::after { content: ""; position: absolute; inset: 3px; border-radius: var(--r-full); background: var(--primary); }
+.btn { height: 40px; border-radius: var(--r-full); border: 0; font-size: 14px; font-weight: 500; padding: 0 24px; display: inline-flex; align-items: center; gap: 8px; }
+.btn.filled { background: var(--primary); color: var(--on-primary); }
+.btn.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.btn.outlined { background: transparent; border: 1px solid var(--outline); color: var(--primary); }
+.btn.text { background: transparent; color: var(--primary); padding: 0 12px; }
+.fab { position: absolute; right: 16px; bottom: 96px; height: 56px; border-radius: var(--r-lg); background: var(--primary-container); color: var(--on-primary-container); border: 0; display: flex; align-items: center; gap: 12px; padding: 0 20px 0 16px; font-size: 16px; font-weight: 500; box-shadow: 0 3px 6px rgba(36, 44, 52, 0.22); }
+.photo { background: #cfd4c4; display: flex; align-items: flex-end; padding: 6px; font-size: 11px; color: #3f4a40; }
+.segmented { display: grid; height: 40px; border: 1px solid var(--outline); border-radius: var(--r-full); overflow: hidden; }
+.segmented button { border: 0; border-right: 1px solid var(--outline); background: transparent; color: var(--on-surface); font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.segmented button:last-child { border-right: 0; }
+.segmented button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--outline-variant); }
+.tabs button { height: 48px; border: 0; background: transparent; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); position: relative; }
+.tabs button.on { color: var(--primary); }
+.tabs button.on::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+.card { border-radius: var(--r-md); background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(36, 44, 52, 0.18); }
+.tag { font-size: 12px; color: var(--on-surface-variant); }
+.frame { width: 412px; background: #ffffff; }
+.caption { margin: 0; padding: 14px 16px 18px; background: #ffffff; color: #242c34; font-size: 14px; line-height: 1.45; border-top: 1px solid #d9cfb8; }
+
+/* Dark roles for the Android mockups. */
+.phone.dark {
+  --primary: #bcc9ae; --on-primary: #263020; --primary-container: #3f4a37; --on-primary-container: #dce6cf;
+  --secondary-container: #3a3f33; --on-secondary-container: #e2e4d5;
+  --background: #141516; --surface: #1c1e1f; --surface-container: #222527; --surface-container-high: #2c2f31;
+  --on-surface: #eceae5; --on-surface-variant: #b4b8b2; --outline: #8b9186; --outline-variant: #3a3e3a;
+}
+.phone.dark .photo { color: #d6d9d0; }
+.phone { color: var(--on-surface); }
+.iconbtn { color: var(--on-surface); } .phone.dark { --error: #f2b8b5; }
