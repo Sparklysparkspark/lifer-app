@@ -326,6 +326,7 @@ export default function Lightbox({
   backLabel,
   total,
   footer,
+  roster: rosterFirst,
 }: {
   slides: LightboxSlide[];
   index: number;
@@ -343,6 +344,8 @@ export default function Lightbox({
   /** Below the caption (the Gallery's burst strip). `follow(key)` names the photo the caller is
    *  about to show, so a change of slides in the same step lands on it. */
   footer?: (slide: LightboxSlide, follow: (key: string) => void) => ReactNode;
+  /** The teams (and season) whose players the tag field suggests first: an event's own. */
+  roster?: { firstTeamIds: readonly string[]; seasonId: string | null };
 }) {
   // Arrows sit over the native video controls, and over the photo in fullscreen, so there they fade
   // out when the mouse idles and come back on any move.
@@ -357,6 +360,8 @@ export default function Lightbox({
   // A Sports photo's tag field offers the roster: names, #23 and =23=.
   const roster = useRosterTagging(
     modes.includes("sports") && !!slides[index]?.onTagsChange && slides[index]?.domain === "sports",
+    rosterFirst?.firstTeamIds,
+    rosterFirst?.seasonId ?? null,
   );
   const vehicleKeys = useRef<VehicleChipKeys | null>(null);
   const location = useLocation();

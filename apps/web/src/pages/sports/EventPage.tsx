@@ -21,6 +21,7 @@ import FormMessage from "../../components/FormMessage";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { usePhotoGridSize } from "../../hooks/usePhotoGridSize";
 import { useSelectMode } from "../../hooks/useSelectMode";
+import { useToast } from "../../hooks/useToast";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import { errorMessage } from "../../lib/errorMessage";
 import { useApiRoute } from "../../lib/resource";
@@ -261,6 +262,7 @@ function EventDetail() {
   const navigate = useNavigate();
   const { event, photos, seasons, error, reload } = useEvent(id);
   const actions = useEventActions(reload);
+  const toast = useToast();
   const menu = useDropdownMenu();
   const [editing, setEditing] = useState(false);
   const [merging, setMerging] = useState(false);
@@ -279,17 +281,25 @@ function EventDetail() {
   const select = useSelectMode(shown, photoId, false, { pruneToItems: true });
   const slides = useMemo<LightboxSlide[]>(
     () =>
-      shown.map((p) =>
-        librarySlide(p, speciesName(p), {
+      shown.map((p) => ({
+        ...librarySlide(p, speciesName(p), {
           rate: (captureId, rating) =>
             void api.patch(apiPath("/captures/{id}/rating", { id: captureId }), { rating }).then(reload),
           reassign: () => {},
           changed: () => void reload(),
           deleted: () => void reload(),
         }),
-      ),
-    [shown, speciesName, reload],
+        // The same tag field as the Gallery's viewer, roster names and #23 included.
+        tags: p.tags,
+        onTagsChange: (tags: string[]) =>
+          void api
+            .patch(apiPath("/captures/{id}/tags", { id: p.captureId }), { tags })
+            .catch((err: unknown) => toast.error(errorMessage(err, t("gallery.edits.tagsFailed"))))
+            .then(reload),
+      })),
+    [shown, speciesName, reload, toast, t],
   );
+  const tagOptions = useMemo(() => [...new Set((photos ?? []).flatMap((p) => p.tags))].sort(), [photos]);
 
   if (!event || !photos) {
     return error ? (
@@ -417,6 +427,8 @@ function EventDetail() {
           onIndexChange={setLightbox}
           onClose={() => setLightbox(null)}
           backLabel={event.name}
+          tagOptions={tagOptions}
+          roster={{ firstTeamIds: event.teams.map((x) => x.teamId), seasonId: event.seasonId }}
         />
       )}
       {editing && (
