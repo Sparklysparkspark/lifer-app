@@ -1007,6 +1007,13 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Confirming writes its make and model as keywords and takes back any other vehicle confirmed on those photos (listed in `replaced`); `reset` takes it back to a suggestion, or removes one the user added; `restore` confirms without taking others back, to undo. 404 for an unknown vehicle.",
     },
   },
+  "/vehicles/photos/suggestion": {
+    post: {
+      summary: "Turn down or restore a connected app's suggested tag",
+      description:
+        "`reject` turns the photo's suggestion of `tag` down, so a re-send doesn't bring it back, and answers the `sources` it came from. `restore` makes it those sources' suggestion again and takes it off the photo, to undo a reject or an accept. Accepting is adding the tag (PATCH /captures/tags).",
+    },
+  },
   "/vehicles/events/{id}/entries/preview": {
     post: {
       summary: "Preview an entry list file",

@@ -6655,7 +6655,8 @@
       "keyword": "From keywords: {name}",
       "picture": "From how the photo looks: {name}",
       "user": "Added by you: {name}",
-      "app": "From another app: {name}"
+      "app": "From another app: {name}",
+      "appNamed": "From {app}: {name}"
     },
     "entries": {
       "menu": "Entry list",

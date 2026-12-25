@@ -8,7 +8,19 @@ import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
 import { matches, shortcutLabel } from "../../lib/keymap";
 import { useApiRoute } from "../../lib/resource";
-import { CONFIRM, REJECT, acceptable, confirmVehicle, detailChips, facetLabel, isSure, type Link } from "./axes";
+import {
+  CONFIRM,
+  REJECT,
+  acceptable,
+  confirmVehicle,
+  detailChips,
+  facetLabel,
+  isSure,
+  sortFacets,
+  splitFacet,
+  type Link,
+  type VehiclePhoto,
+} from "./axes";
 import IdentifyVehicleDialog from "./IdentifyVehicleDialog";
 
 // Past this many the row folds, so a photo with hundreds of details keeps the photo in view.
@@ -47,6 +59,56 @@ function SourceIcon({ source }: { source: Link["source"] }) {
   );
 }
 
+/** A connected app's suggested detail: dashed, with the app's own name (or "another app") on its
+ *  icon, and accept or turn down. */
+function OfferedChip({
+  offer,
+  busy,
+  onDecide,
+}: {
+  offer: VehiclePhoto["suggestedTags"][number] & { facet: string; value: string };
+  busy: boolean;
+  onDecide: (accept: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const name = `${facetLabel(offer.facet)} ${offer.value}`;
+  const apps = offer.sources.map((s) => s.name).filter(Boolean);
+  const from = apps.length
+    ? t("vehicles.source.appNamed", { app: apps.join(", "), name })
+    : t("vehicles.source.app", { name });
+  return (
+    <span className={DASHED}>
+      <Tooltip content={{ label: from }}>
+        {(tip) => (
+          <span {...tip} role="img" aria-label={from} className={DIM}>
+            <SourceIcon source="app" />
+          </span>
+        )}
+      </Tooltip>
+      <span className={`shrink-0 ${DIM}`}>{facetLabel(offer.facet)}</span>
+      <span className="min-w-0 wrap-anywhere">{offer.value}</span>
+      <IconButton
+        tone="plain"
+        className={CHIP_BUTTON}
+        aria-label={t("vehicles.chips.confirm", { name })}
+        disabled={busy}
+        onClick={() => onDecide(true)}
+      >
+        ✓
+      </IconButton>
+      <IconButton
+        tone="plain"
+        className={CHIP_BUTTON}
+        aria-label={t("vehicles.chips.reject", { name })}
+        disabled={busy}
+        onClick={() => onDecide(false)}
+      >
+        ×
+      </IconButton>
+    </span>
+  );
+}
+
 /** Under a vehicle photo in the viewer: what it shows and its details, each a chip. A suggestion
  *  is dashed with where it came from, and is confirmed or removed on its own. */
 export default function VehicleChips({
@@ -69,6 +131,12 @@ export default function VehicleChips({
   const subjects = photo?.subjects ?? [];
   const kind = subjects[0]?.kind ?? null;
   const facets = detailChips(photo?.tags ?? [], kind, subjects.length > 0);
+  // A connected app's suggestions, dashed among the details in the kind's order.
+  const offered = (photo?.suggestedTags ?? []).flatMap((s) => {
+    const f = splitFacet(s.tag);
+    return f ? [{ ...s, ...f, offered: true as const }] : [];
+  });
+  const details = sortFacets<(typeof facets)[number] | (typeof offered)[number]>([...facets, ...offered], kind);
 
   const reading = (link: Link) =>
     ({
@@ -120,6 +188,38 @@ export default function VehicleChips({
     }
   }
 
+  // Accepting a connected app's suggestion makes the tag the user's own; turning it down keeps a
+  // re-send from bringing it back. Undo makes it that app's suggestion again either way.
+  async function decide(s: VehiclePhoto["suggestedTags"][number], accept: boolean) {
+    if (busy) return;
+    setBusy(true);
+    const f = splitFacet(s.tag)!;
+    const name = `${facetLabel(f.facet)} ${f.value}`;
+    const sources = s.sources.map((x) => x.source);
+    try {
+      if (accept) await api.patch("/captures/tags", { captureIds: [captureId], tags: [s.tag] });
+      else await api.post("/vehicles/photos/suggestion", { captureId, tag: s.tag, action: "reject" });
+      refresh();
+      toast.show(t(accept ? "vehicles.chips.confirmed" : "vehicles.chips.rejected", { name }), {
+        tone: "success",
+        actions: [
+          {
+            label: t("common.undo"),
+            onClick: () =>
+              void api
+                .post("/vehicles/photos/suggestion", { captureId, tag: s.tag, action: "restore", sources })
+                .then(refresh)
+                .catch((err) => toast.error(errorMessage(err, t("vehicles.chips.failed")))),
+          },
+        ],
+      });
+    } catch (err) {
+      toast.error(errorMessage(err, t("vehicles.chips.failed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function setTags(tags: string[], undoTo?: string[]) {
     try {
       await api.patch(apiPath("/captures/{id}/tags", { id: captureId }), { tags });
@@ -155,9 +255,9 @@ export default function VehicleChips({
   }
 
   if (!photo) return null;
-  const chips: Array<{ key: string; link?: Link; facet?: (typeof facets)[number] }> = [
+  const chips: Array<{ key: string; link?: Link; facet?: (typeof details)[number] }> = [
     ...subjects.map((link) => ({ key: link.subjectId, link })),
-    ...facets.map((f) => ({ key: f.tag, facet: f })),
+    ...details.map((f) => ({ key: `${"offered" in f ? "offered:" : ""}${f.tag}`, facet: f })),
   ];
   const shown = unfolded ? chips : chips.slice(0, FOLDED);
   const identifyLabel = subjects.length === 0 ? t("vehicles.chips.identify") : t("vehicles.chips.edit");
@@ -207,6 +307,8 @@ export default function VehicleChips({
               ×
             </IconButton>
           </span>
+        ) : "offered" in facet! ? (
+          <OfferedChip key={key} offer={facet} busy={busy} onDecide={(accept) => void decide(facet, accept)} />
         ) : (
           <span key={key} className={SOLID}>
             <span className={`shrink-0 ${DIM}`}>{facetLabel(facet!.facet)}</span>

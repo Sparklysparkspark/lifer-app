@@ -6,6 +6,7 @@ import { Value } from "typebox/value";
 import { FACET_KEYS, facetTag, facetValueProblem } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
+import { linkSubjectsFromTags } from "../vehicles/subjectTags.js";
 
 export const MAX_SOURCE_TAGS = 200;
 /** The source of a facet tag the user added, kept or removed in Lifer. Apps' sources have a prefix. */
@@ -192,6 +193,9 @@ export async function applySourceTags(
     client.release();
   }
   if (changed) await syncCaptureXmpSidecarsLogged(userId, captureId);
+  // A confirmed make or model links the vehicle photo to the catalog, as a typed one does.
+  if (changed && [...wanted].some(([tag, t]) => t.state === "confirmed" && /^(Make|Model)\|/.test(tag)))
+    await linkSubjectsFromTags(userId, [captureId], "app");
   return results;
 }
 

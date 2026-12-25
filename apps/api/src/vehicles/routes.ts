@@ -11,6 +11,8 @@ import { requireAuth, requireScope } from "../auth/session.js";
 import { capturesFor, userModes } from "../lib/modes.js";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { MOVE_MAX } from "../captures/moveMode.js";
+import { USER_SOURCE } from "../captures/tagSources.js";
+import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { VehicleKind } from "../settings/responses.js";
 import { fullName, loadSubjects, normalize, type Subject } from "./catalog.js";
 import {
@@ -58,6 +60,26 @@ async function loadRows(userId: string, captureId?: string): Promise<Row[]> {
     [userId, EMBEDDING_MODEL_VERSION, captureId ?? null],
   );
   return res.rows;
+}
+
+type Suggested = { tag: string; sources: { source: string; name: string | null }[] };
+
+/** Connected apps' suggested facet tags on these photos, by photo, with each app's own name. */
+async function suggestedTags(userId: string, rows: readonly Row[]): Promise<Map<string, Suggested[]>> {
+  const res = await pool.query<{ capture_id: string } & Suggested>(
+    `SELECT s.capture_id, s.tag,
+            json_agg(json_build_object('source', s.source, 'name', k.name) ORDER BY s.source) AS sources
+       FROM capture_tag_sources s
+       JOIN captures_all c ON c.id = s.capture_id
+       LEFT JOIN api_keys k ON k.user_id = s.user_id
+        AND (s.source = 'app:' || k.plugin_id OR s.source = 'key:' || k.id::text)
+      WHERE s.capture_id = ANY($1::uuid[]) AND s.user_id = $2 AND s.state = 'suggested' AND NOT s.tag = ANY(c.tags)
+      GROUP BY s.capture_id, s.tag ORDER BY s.tag`,
+    [rows.map((r) => r.captureId), userId],
+  );
+  const out = new Map<string, Suggested[]>();
+  for (const { capture_id, ...s } of res.rows) out.set(capture_id, [...(out.get(capture_id) ?? []), s]);
+  return out;
 }
 
 // Gallery search's picture matching (gallery/searchRank.ts), over vehicle photos.
@@ -117,6 +139,14 @@ const VehiclePhoto = Type.Object({
   takenAt: Nullable(Type.String()),
   tags: Type.Array(Type.String(), { description: "Facets are 'Name|value'" }),
   subjects: Type.Array(SubjectChip),
+  suggestedTags: Type.Array(
+    Type.Object({
+      tag: Type.String({ description: "A facet tag a connected app suggested, not on the photo yet" }),
+      sources: Type.Array(
+        Type.Object({ source: Type.String(), name: Nullable(Type.String({ description: "The app's own name" })) }),
+      ),
+    }),
+  ),
   // The event it's in, for Apply to the event.
   event: Nullable(Type.Object({ id: Uuid(), name: Type.String() })),
   groupValue: Type.Optional(Type.String({ description: "Its value on the `then` axis" })),
@@ -214,6 +244,7 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
         picked = ranked.map(({ r }) => r);
       }
       const page = picked.slice(offset, offset + limit);
+      const suggested = await suggestedTags(request.user!.id, page);
       return {
         total: picked.length,
         items: page.map((r) => ({
@@ -226,6 +257,7 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
           qualityRating: r.qualityRating,
           takenAt: r.takenAt,
           tags: r.tags,
+          suggestedTags: suggested.get(r.captureId) ?? [],
           event: r.tripKind === "event" && r.tripId ? { id: r.tripId, name: r.tripName ?? "" } : null,
           // A confirmed answer hides the suggestions, which come back if it's taken back.
           subjects: shownSubjects(r).flatMap((s) => {
@@ -324,6 +356,60 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
         level,
         own: true,
       };
+    },
+  );
+
+  // Turns down a connected app's suggested tag (a re-send doesn't bring it back), or with restore
+  // makes it that app's suggestion again (Undo of the reject, or of accepting it as a tag).
+  app.post(
+    "/vehicles/photos/suggestion",
+    {
+      preValidation: requireScope("photos.write"),
+      schema: {
+        body: Type.Object(
+          {
+            captureId: Uuid(),
+            tag: Type.String({ minLength: 3, maxLength: 500 }),
+            action: Type.Enum(["reject", "restore"]),
+            sources: Type.Optional(
+              Type.Array(Type.String({ pattern: "^(app|key):.{1,200}$" }), {
+                maxItems: 20,
+                description: "For restore",
+              }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Type.Object({ sources: Type.Array(Type.String(), { description: "Send to restore" }) })),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { captureId, tag, action, sources = [] } = request.body;
+      const mine = await pool.query(`SELECT 1 FROM ${capturesFor(["vehicles"])} c WHERE id = $1 AND user_id = $2`, [
+        captureId,
+        userId,
+      ]);
+      if (mine.rows.length === 0) return reply.code(404).send({ error: "Photo not found" });
+      if (action === "reject") {
+        const res = await pool.query<{ source: string }>(
+          `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now()
+            WHERE capture_id = $1 AND tag = $2 AND state = 'suggested' RETURNING source`,
+          [captureId, tag],
+        );
+        return { sources: res.rows.map((r) => r.source) };
+      }
+      // Restore: off the photo again if accepting put it there, and the user's claim on it goes.
+      const res = await pool.query<{ changed: boolean }>(
+        `WITH mine AS (DELETE FROM capture_tag_sources WHERE capture_id = $1 AND tag = $2 AND source = $4),
+              back AS (INSERT INTO capture_tag_sources (capture_id, user_id, tag, source, state)
+                       SELECT $1, $3, $2, s, 'suggested' FROM unnest($5::text[]) s
+                       ON CONFLICT (capture_id, source, tag) DO UPDATE SET state = 'suggested', updated_at = now())
+         UPDATE captures_all SET tags = array_remove(tags, $2) WHERE id = $1 AND $2 = ANY(tags) RETURNING true AS changed`,
+        [captureId, tag, userId, USER_SOURCE, sources],
+      );
+      if (res.rows.length > 0) await syncCaptureXmpSidecarsLogged(userId, captureId);
+      return { sources };
     },
   );
 

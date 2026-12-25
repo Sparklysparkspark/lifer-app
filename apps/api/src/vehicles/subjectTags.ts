@@ -87,8 +87,13 @@ export function followVehicleFiles(userId: string, retagged: readonly string[], 
 }
 
 /** After tags changed on these photos: a vehicle photo's Make|/Model| tags confirm the catalog
- *  entry they name (by name or synonym, nothing when none does), and its files follow. */
-export async function linkSubjectsFromTags(userId: string, captureIds: readonly string[]): Promise<void> {
+ *  entry they name (by name or synonym, nothing when none does), and its files follow. A connected
+ *  app's tags (`app`) only confirm what the user hasn't already confirmed or turned down. */
+export async function linkSubjectsFromTags(
+  userId: string,
+  captureIds: readonly string[],
+  source: "user" | "app" = "user",
+): Promise<void> {
   if (captureIds.length === 0 || !(await userModes(userId)).includes("vehicles")) return;
   const res = await pool.query<{ id: string; tags: string[] }>(
     `SELECT id, tags FROM library_captures WHERE id = ANY($1::uuid[]) AND user_id = $2 AND domain = 'vehicles'`,
@@ -106,10 +111,10 @@ export async function linkSubjectsFromTags(userId: string, captureIds: readonly 
   if (links.length > 0)
     await pool.query(
       `INSERT INTO capture_vehicle_subjects (capture_id, subject_id, state, source)
-       SELECT v.c, v.s, 'confirmed', 'user' FROM jsonb_to_recordset($1::jsonb) AS v(c uuid, s uuid)
+       SELECT v.c, v.s, 'confirmed', $2 FROM jsonb_to_recordset($1::jsonb) AS v(c uuid, s uuid)
        ON CONFLICT (capture_id, subject_id) DO UPDATE SET state = 'confirmed', updated_at = now()
-        WHERE capture_vehicle_subjects.state <> 'confirmed'`,
-      [JSON.stringify(links.map(([c, s]) => ({ c, s })))],
+        WHERE capture_vehicle_subjects.state ${source === "app" ? "= 'suggested'" : "<> 'confirmed'"}`,
+      [JSON.stringify(links.map(([c, s]) => ({ c, s }))), source],
     );
   void followVehicleFiles(
     userId,
