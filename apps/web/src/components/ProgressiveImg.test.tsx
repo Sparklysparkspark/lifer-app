@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ProgressiveImg from "./ProgressiveImg";
+import ProgressiveImg, { markThumbCached } from "./ProgressiveImg";
 import { initLocalPreviews, resetLocalPreviewsForTests } from "../lib/localPreviews";
 
 // An observer that never reports, like a tile still waiting for its first intersection callback.
@@ -42,6 +42,13 @@ describe("ProgressiveImg", () => {
     vi.stubGlobal("IntersectionObserver", SilentObserver);
     render(<ProgressiveImg thumbSrc="/p/2/thumb" fullSrc="/p/2/display" alt="Heron" />);
     expect(screen.getByAltText("Heron").getAttribute("src")).toBe("/p/2/thumb");
+  });
+
+  it("draws a photo a grid already fetched ahead without waiting for the observer", () => {
+    markThumbCached("/p/8/thumb");
+    vi.stubGlobal("IntersectionObserver", SilentObserver);
+    render(<ProgressiveImg thumbSrc="/p/8/thumb" fullSrc="/p/8/display" alt="Kite" />);
+    expect(screen.getByAltText("Kite").getAttribute("src")).toBe("/p/8/thumb");
   });
 
   it("drops a request the scroll passed before it loaded, and asks again on the way back", () => {

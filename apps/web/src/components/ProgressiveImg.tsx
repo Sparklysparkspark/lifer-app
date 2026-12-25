@@ -25,6 +25,11 @@ export function sharpestShown(thumbSrc: string): string {
   return shownSources.get(thumbSrc) ?? thumbSrc;
 }
 
+/** A thumbnail already in the browser's cache, fetched ahead by a grid: its tile draws at once too. */
+export function markThumbCached(thumbSrc: string): void {
+  if (!shownSources.has(thumbSrc)) shownSources.set(thumbSrc, thumbSrc);
+}
+
 function mediumSrcFor(thumbSrc: string): string | null {
   // Only your own photos (/api/photos/:id/thumb) have a medium copy; shared-album and reference
   // photos go straight from thumbnail to display.

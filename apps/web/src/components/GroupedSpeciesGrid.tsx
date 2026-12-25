@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import i18n from "../i18n";
 import SpeciesCard, { type SpeciesChangeHandler } from "./SpeciesCard";
+import { markThumbCached } from "./ProgressiveImg";
 import { cardImageSrc } from "../lib/cardImage";
 import { previewSrc } from "../lib/localPreviews";
 import { tierLabel } from "../lib/speciesGroups";
@@ -178,7 +179,11 @@ function preload(src: string) {
   preloaded.add(src);
   const img = new Image();
   img.decoding = "async";
-  img.onload = img.onerror = () => preloading.delete(img);
+  img.onload = () => {
+    preloading.delete(img);
+    markThumbCached(src);
+  };
+  img.onerror = () => preloading.delete(img);
   preloading.add(img);
   img.src = previewSrc(src);
 }
