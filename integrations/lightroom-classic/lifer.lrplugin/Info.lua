@@ -28,5 +28,5 @@ return {
   LrExportMenuItems = {
     { title = "Sync with " .. APP .. " now", file = "SyncNow.lua" },
   },
-  VERSION = { major = 1, minor = 3, revision = 2 },
+  VERSION = { major = 1, minor = 3, revision = 3 },
 }
