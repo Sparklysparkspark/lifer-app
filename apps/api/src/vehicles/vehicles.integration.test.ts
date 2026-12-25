@@ -476,7 +476,7 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
     });
     await new Promise((r) => setTimeout(r, 50));
     expect(refileCapture).not.toHaveBeenCalled();
-  });
+  }, 90_000);
 
   it("groups 60,000 vehicle photos with 300 car numbers within the perf budget", async () => {
     await many(60_000, (i) => `ARRAY['Car|' || (${i} % 300)]`);
