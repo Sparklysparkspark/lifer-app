@@ -63,7 +63,12 @@ export async function modesRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       if (!(await modesAvailable(request))) return reply.code(404).send(NOT_HERE);
-      return { ...wildlifeLoad.status, catalogProgress: catalogLoadProgress() };
+      // The load returns nothing, so `result` is unset; the schema wants null.
+      return {
+        ...wildlifeLoad.status,
+        result: wildlifeLoad.status.result ?? null,
+        catalogProgress: catalogLoadProgress(),
+      };
     },
   );
 }
