@@ -1164,7 +1164,15 @@ fn finish(job: &Job, state: &mut State, sw: &Switch) -> Result<(), String> {
                     .as_ref()
                     .is_some_and(|lib| crate::family::hand_library_to(lib, &sw.me).is_err());
             }
-            3 => (sw.stop)(),
+            3 => {
+                (sw.stop)();
+                // A crash can leave this app's own server running with nothing tracking it: it
+                // must stop before its folder is set aside.
+                if let Some(install) = &job.install {
+                    let data = job.target.join("app-data").join("postgres-data");
+                    pg_upgrade::stop_server(&install.join("bin"), &data);
+                }
+            }
             4 => set_aside(job, &backup)?,
             5 => move_in(job, sw.cache.as_deref())?,
             6 => write_settings(job, state, sw)?,
@@ -2732,6 +2740,44 @@ mod tests {
 
     fn query(job: &Job, root: &Path, sql: &str) -> String {
         query_keep(job, root, sql, false)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "set LIFER_BRING_OVER_PG to a PostgreSQL install folder"]
+    fn a_server_a_crash_left_running_stops_before_its_folder_is_set_aside() {
+        let (dir, lib) = two_apps("orphan");
+        let mut job = staged(&dir, LIFER, BEAVER, &lib, "lifer");
+        job.install = std::env::var_os("LIFER_BRING_OVER_PG").map(PathBuf::from);
+        let resources = dir.join("resources");
+        std::fs::create_dir_all(&resources).unwrap();
+        std::os::unix::fs::symlink(job.install.as_ref().unwrap(), resources.join("postgres"))
+            .unwrap();
+        // Beaver's own server, running with nothing tracking it, as after a crash.
+        let data = job.target.join("app-data/postgres-data");
+        std::fs::remove_dir_all(&data).unwrap();
+        let (pg, _) = tauri::async_runtime::block_on(crate::embedded_db::start_embedded_postgres(
+            &job.target,
+            &resources,
+        ))
+        .unwrap();
+        std::mem::forget(pg);
+        let pid = text(&data.join("postmaster.pid"));
+        let pid = pid.lines().next().unwrap();
+        let alive = || {
+            std::process::Command::new("kill")
+                .args(["-0", pid])
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        assert!(alive());
+        switch(&job, &switch_to(&dir, BEAVER, &|| {}, &|_| Ok(()))).unwrap();
+        let stopped = !alive();
+        if !stopped {
+            let _ = std::process::Command::new("kill").arg(pid).status();
+        }
+        assert!(stopped, "the set-aside server still runs");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // A Lifer app data folder with a small library database, made the way the app makes one.
