@@ -2605,6 +2605,7 @@
       "event": "Name of the vehicle photo detail 'Event' (a keyword facet), on chips and in the Identify dialog.",
       "team": "Name of the vehicle photo detail 'Team' (a keyword facet), on chips and in the Identify dialog.",
       "player": "Name of the vehicle photo detail 'Driver, the person driving a race car' (a keyword facet), on chips and in the Identify dialog.",
+      "playerOther": "Name of the 'Player' keyword facet (a sports team member) on tag chips and filters outside the Vehicles view, where the same facet reads Driver.",
       "car": "Name of the vehicle photo detail 'Car number, a race number' (a keyword facet), on chips and in the Identify dialog.",
       "make": "Name of the vehicle photo detail 'Make' (a keyword facet), on chips and in the Identify dialog.",
       "model": "Name of the vehicle photo detail 'Model' (a keyword facet), on chips and in the Identify dialog.",

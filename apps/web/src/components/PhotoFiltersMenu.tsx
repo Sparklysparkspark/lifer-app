@@ -13,6 +13,7 @@ import RegionBrowser from "./RegionBrowser";
 import PlaceNameInput from "./PlaceNameInput";
 import FilterPopover, { FilterFieldLabel, FilterSectionHeading } from "./FilterPopover";
 import SearchInput from "./SearchInput";
+import { tagLabel } from "../pages/vehicles/axes";
 import { formatNumber } from "../lib/format";
 import { normalizeForSearch } from "../lib/searchNormalize";
 import { useAppearanceLabels } from "../lib/appearance";
@@ -342,7 +343,7 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
         <div>
           <FilterSectionHeading>{t("gallery.toolbar.tag")}</FilterSectionHeading>
           <FilterChips
-            labels={query.tags.map((tag) => ({ value: tag, label: tag }))}
+            labels={query.tags.map((tag) => ({ value: tag, label: tagLabel(tag) }))}
             onRemove={(tag) => filters.setTags(query.tags.filter((x) => x !== tag))}
           />
           <Select
@@ -357,7 +358,7 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
               .filter((tag) => !query.tags.includes(tag))
               .map((tag) => (
                 <option key={tag} value={tag}>
-                  {tag}
+                  {tagLabel(tag)}
                 </option>
               ))}
           </Select>

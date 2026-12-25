@@ -4,15 +4,7 @@ import { useAnchoredPosition } from "../hooks/useAnchoredPosition";
 import { matches } from "../lib/keymap";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./Button";
-import { parseFacetTag } from "@lifer/shared";
-import i18n from "../i18n";
-import { facetLabel } from "../pages/vehicles/axes";
-
-/** A tag as it reads: a facet tag as "Team: Riverside Lions", a plain tag as stored. Player isn't "Driver" here. */
-const tagLabel = (tag: string) => {
-  const f = parseFacetTag(tag);
-  return f ? `${f.facet === "Player" ? i18n.t("ui.tags.player") : facetLabel(f.facet)}: ${f.value}` : tag;
-};
+import { tagLabel } from "../pages/vehicles/axes";
 
 /** A suggestion that adds several tags at once (a Sports roster player). */
 export interface TagSuggestion {

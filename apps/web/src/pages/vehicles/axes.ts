@@ -1,6 +1,7 @@
-import { LEGACY_FACETS, type VehicleKind, type VehiclePreset } from "@lifer/shared";
+import { LEGACY_FACETS, parseFacetTag, type VehicleKind, type VehiclePreset } from "@lifer/shared";
 import { api, type ApiResponse } from "../../api/client";
 import i18n from "../../i18n";
+import { labelView } from "../../api/viewMode";
 
 export type VehiclePhoto = ApiResponse<"/vehicles/photos">["items"][number];
 export type Link = VehiclePhoto["subjects"][number];
@@ -48,12 +49,13 @@ export function sortFacets<T extends { facet: string }>(facets: T[], kind: Vehic
   return [...facets].sort((a, b) => rank(a.facet) - rank(b.facet) || a.facet.localeCompare(b.facet));
 }
 
-/** A facet's name in the user's language; one the user made up stays as typed. */
-export function facetLabel(facet: string): string {
+/** A facet's name in the user's language; one the user made up stays as typed. Player reads Driver
+ *  in Vehicles (the default here) and Player in any other view. */
+export function facetLabel(facet: string, view = "vehicles"): string {
   const labels: Record<string, string> = {
     Event: i18n.t("vehicles.facet.event"),
     Team: i18n.t("vehicles.facet.team"),
-    Player: i18n.t("vehicles.facet.player"),
+    Player: view === "vehicles" ? i18n.t("vehicles.facet.player") : i18n.t("vehicles.facet.playerOther"),
     Car: i18n.t("vehicles.facet.car"),
     Make: i18n.t("vehicles.facet.make"),
     Model: i18n.t("vehicles.facet.model"),
@@ -168,4 +170,10 @@ export async function confirmVehicle(captureIds: string[], subjectId: string): P
         action: "restore",
       });
   };
+}
+
+/** A tag as it reads: a facet tag as "Team: Riverside Lions", a plain tag as stored. */
+export function tagLabel(tag: string): string {
+  const f = parseFacetTag(tag);
+  return f ? `${facetLabel(f.facet, labelView())}: ${f.value}` : tag;
 }

@@ -8,6 +8,11 @@ export function setViewModeParam(mode: string | null, modes: readonly string[] =
   modesOn = modes;
 }
 
+/** The view as a facet label wants it: vehicles when that is the view or the only mode on. */
+export function labelView(): string {
+  return viewMode ?? (modesOn.length === 1 ? modesOn[0]! : "all");
+}
+
 /** The mode an import asks for a photo with no species: the view's own outside Wildlife, else
  *  General; none with Vehicles on, so the API reads the photo and picks Vehicles or General. */
 export function importDomain(): string | null {

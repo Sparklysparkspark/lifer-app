@@ -53,10 +53,11 @@ describe("TagEditor", () => {
 
   it("shows a facet tag as its label and value, and removes the stored tag", () => {
     const onChange = vi.fn();
-    render(<TagEditor tags={["Team|Riverside Lions", "sunset"]} onChange={onChange} compact />);
+    render(<TagEditor tags={["Team|Riverside Lions", "Player|Sam Lee", "sunset"]} onChange={onChange} compact />);
     expect(screen.getByText("Team: Riverside Lions")).toBeTruthy();
+    expect(screen.getByText("Player: Sam Lee")).toBeTruthy();
     expect(screen.getByText("sunset")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Riverside Lions/ }));
-    expect(onChange).toHaveBeenLastCalledWith(["sunset"]);
+    expect(onChange).toHaveBeenLastCalledWith(["Player|Sam Lee", "sunset"]);
   });
 });
