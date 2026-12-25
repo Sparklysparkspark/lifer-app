@@ -196,6 +196,10 @@ function SyncApply.round(interactive)
         say("Not kept in step", app .. " isn't keeping this catalogue in step with Lightroom. Turn on Keep in step in " .. app .. "'s settings.")
         return
       end
+      if page.paused then
+        say("Waiting for you in " .. app, "Keyword removals are waiting for your choice in " .. app .. ". Syncing resumes once you choose.")
+        return
+      end
       if #(page.items or {}) == 0 then break end
 
       local layout = prefs.layout
@@ -221,10 +225,17 @@ function SyncApply.round(interactive)
           work[#work + 1] = { photo = photo, item = item, plan = plan, objects = objects, sets = sets, text = text }
         end
       end
-      local takeOff = removals <= SyncApply.MASS_REMOVALS or LrDialogs.confirm(
+      if removals > SyncApply.MASS_REMOVALS and not page.removalsApproved and LrDialogs.confirm(
         "Take off " .. removals .. " keywords?",
         app .. " no longer has these on its photos. Take them off in Lightroom too?",
-        "Take them off", "Keep them") == "ok"
+        "Take them off", "Keep them") ~= "ok" then
+        -- Nothing is written and the cursor stays: the app holds this catalogue until the person chooses there.
+        local held, holdErr = LiferApi.call("POST", "/api/lightroom/v1/changes/paused",
+          { catalog = catalogPath, cursor = since, removals = removals }, true)
+        if not held then say("Couldn't sync with " .. app, holdErr, "warning"); return end
+        LrDialogs.message("Sync paused", "Nothing was changed. Choose in " .. app .. " whether to take these keywords off; syncing waits until then.")
+        return
+      end
 
       local result = catalog:withWriteAccessDo("Sync with " .. app, function()
         local made = {}
@@ -239,9 +250,7 @@ function SyncApply.round(interactive)
         end
         for _, w in ipairs(work) do
           for _, names in ipairs(w.plan.add) do w.photo:addKeyword(keywordAt(names)) end
-          if takeOff then
-            for _, i in ipairs(w.plan.remove) do w.photo:removeKeyword(w.objects[i]) end
-          end
+          for _, i in ipairs(w.plan.remove) do w.photo:removeKeyword(w.objects[i]) end
           -- A field this Lightroom can't set leaves the rest of the photo to be written.
           for _, mark in ipairs(SyncApply.marks(w.item)) do pcall(w.photo.setRawMetadata, w.photo, mark[1], mark[2]) end
           for _, set in ipairs(w.sets) do pcall(w.photo.setRawMetadata, w.photo, set[1], set[2]) end
@@ -250,9 +259,9 @@ function SyncApply.round(interactive)
       if result == "aborted" then say("Lightroom was busy", "Nothing was synced this time. It tries again in a few minutes."); return end
 
       local photos = {}
-      for _, w in ipairs(work) do photos[#photos + 1] = SyncApply.written(w.item, takeOff, w.text) end
+      for _, w in ipairs(work) do photos[#photos + 1] = SyncApply.written(w.item, true, w.text) end
       local told, tellErr = LiferApi.call("POST", "/api/lightroom/v1/changes/applied",
-        { catalog = catalogPath, cursor = page.cursor, photos = photos }, true)
+        { catalog = catalogPath, cursor = page.cursor, photos = photos, more = page.more == true }, true)
       if not told then say("Couldn't sync with " .. app, tellErr, "warning"); return end
       -- The cursor moves only once the page is written and reported. Prefs only notice a new table.
       since = page.cursor

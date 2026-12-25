@@ -34,7 +34,7 @@ import {
   within,
 } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
-import { lightroomFeedRoutes } from "./feed.js";
+import { lightroomFeedRoutes, settleFeedPause } from "./feed.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { Roots } from "./keywordMap.js";
 import { LR_EPOCH_S, settlePaused, startLightroomWatch, syncJob, syncSummary } from "./watch.js";
@@ -101,6 +101,12 @@ const SyncSummary = Type.Object({
         description: "Events a Lightroom keyword merge would fold into another, waiting to be confirmed",
       }),
     }),
+  ),
+  toLightroom: Nullable(
+    Type.Object(
+      { at: Type.String(), removals: Type.Integer() },
+      { description: "Keyword removals the Lightroom plugin is holding back until the person chooses" },
+    ),
   ),
   batches: Type.Array(
     Type.Object({
@@ -728,7 +734,13 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       schema: {
         description: "Applies a paused read, or skips it so its removals aren't asked again",
         body: Type.Object(
-          { catalogUuid: Type.String({ minLength: 1, maxLength: 200 }), apply: Type.Boolean() },
+          {
+            catalogUuid: Type.String({ minLength: 1, maxLength: 200 }),
+            apply: Type.Boolean(),
+            toLightroom: Type.Optional(
+              Type.Boolean({ description: "Settles the removals held back on the way to Lightroom instead" }),
+            ),
+          },
           { additionalProperties: false },
         ),
         response: replies(Ok),
@@ -736,13 +748,18 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const { catalogUuid, apply } = request.body;
+      const { catalogUuid, apply, toLightroom } = request.body;
       const waiting = await pool.query(
-        `SELECT 1 FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2 AND paused IS NOT NULL`,
-        [userId, catalogUuid],
+        `SELECT 1 FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2
+           AND (CASE WHEN $3 THEN feed_paused IS NOT NULL AND feed_paused->>'approved' = 'false' ELSE paused IS NOT NULL END)`,
+        [userId, catalogUuid, toLightroom === true],
       );
       if (!waiting.rowCount) return reply.code(404).send({ error: "Nothing is waiting" });
       const started = syncJob.start(async () => {
+        if (toLightroom) {
+          await settleFeedPause(userId, catalogUuid, apply);
+          return { batch: null, paused: false, photos: 0 };
+        }
         const batch = await settlePaused(userId, catalogUuid, apply);
         return { batch: batch || null, paused: false, photos: 0 };
       });

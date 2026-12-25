@@ -35,7 +35,15 @@ type Item = {
   gps?: { latitude: number; longitude: number } | "none";
   text?: { key: string; value: string; rule: string; own?: string }[];
 };
-type Page = { keepInStep: boolean; items: Item[]; deleted: string[]; cursor: string | null; more: boolean };
+type Page = {
+  keepInStep: boolean;
+  items: Item[];
+  deleted: string[];
+  cursor: string | null;
+  more: boolean;
+  paused?: boolean;
+  removalsApproved?: boolean;
+};
 
 describe.skipIf(!url)("Lightroom change feed", () => {
   let app: FastifyInstance;
@@ -313,6 +321,51 @@ describe.skipIf(!url)("Lightroom change feed", () => {
     expect((await get(`&since=${page.body.cursor}`)).body.items[0].gps).toBeUndefined();
     await setSensitiveSettings(USER, { enabled: true, added: [], removed: [] });
     expect((await get(`&since=${page.body.cursor}`)).body.items[0].gps).toEqual({ latitude: 1, longitude: 1 });
+  });
+
+  it("holds a page the person kept many keywords on until they choose in the app", async () => {
+    const { settleFeedPause } = await import("./feed.js");
+    const { syncSummary } = await import("./watch.js");
+    await photo("held", CATALOG, { domain: "general", tags: ["Keep me", "Other"] });
+    const start = await all();
+    expect((await applied(start.cursor, start.items.map(echo))).statusCode).toBe(200);
+    await db.query(`UPDATE captures_all SET tags = '{Other}' WHERE id = $1`, [ids.held]);
+    const hold = () =>
+      app.inject({
+        method: "POST",
+        url: "/api/lightroom/v1/changes/paused",
+        headers: { ...HOST, "x-api-key": key },
+        payload: { catalog: CATALOG, cursor: start.cursor, removals: 900 },
+      });
+    expect((await hold()).statusCode).toBe(200);
+    const held = await get(`&since=${start.cursor}`);
+    expect(held.body).toMatchObject({ keepInStep: true, paused: true, items: [], cursor: null, more: false });
+    expect((await syncSummary(USER, CATALOG)).toLightroom).toMatchObject({ removals: 900 });
+
+    // Keep them: the removal is settled, the photo's other changes still come, and nothing is held.
+    expect(await settleFeedPause(USER, CATALOG, false)).toBe(true);
+    const kept = (await get(`&since=${start.cursor}`)).body;
+    expect(kept.paused).toBeUndefined();
+    expect(kept.items.find((i) => i.captureId === ids.held)!.drop).toEqual([]);
+    expect((await syncSummary(USER, CATALOG)).toLightroom).toBeNull();
+
+    // Take them off: the next pages say so, until the last one is written.
+    await db.query(`UPDATE captures_all SET tags = '{}' WHERE id = $1`, [ids.held]);
+    expect((await hold()).statusCode).toBe(200);
+    expect(await settleFeedPause(USER, CATALOG, true)).toBe(true);
+    const approved = (await get(`&since=${start.cursor}`)).body;
+    expect(approved.removalsApproved).toBe(true);
+    expect(approved.items.find((i) => i.captureId === ids.held)!.drop).toEqual([
+      { kind: "tag", value: "Other", name: "Other" },
+    ]);
+    const done = await app.inject({
+      method: "POST",
+      url: "/api/lightroom/v1/changes/applied",
+      headers: { ...HOST, "x-api-key": key },
+      payload: { catalog: CATALOG, cursor: approved.cursor, photos: approved.items.map(echo), more: false },
+    });
+    expect(done.statusCode).toBe(200);
+    expect((await get(`&since=${approved.cursor}`)).body.removalsApproved).toBeUndefined();
   });
 
   it("lists photos deleted since the cursor", async () => {

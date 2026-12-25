@@ -151,7 +151,18 @@ const Page = Type.Object({
   deleted: Type.Array(Uuid(), { description: "Photos deleted from Lifer since the cursor" }),
   cursor: Type.Union([Type.String(), Type.Null()], { description: "Post it back once this page is written" }),
   more: Type.Boolean(),
+  paused: Type.Optional(
+    Type.Literal(true, {
+      description: "A page that would take many keywords off waits for the person to choose in the app; nothing comes",
+    }),
+  ),
+  removalsApproved: Type.Optional(
+    Type.Literal(true, { description: "The person chose in the app to take them off: write removals without asking" }),
+  ),
 });
+
+/** A page held back for taking many keywords off, until the person chooses in the app. */
+export type FeedPaused = { at: string; since: string | null; removals: number; approved: boolean };
 
 type CatalogRow = {
   catalog_uuid: string;
@@ -159,13 +170,14 @@ type CatalogRow = {
   roots: Roots;
   keep_in_step: boolean;
   feed_cursor: string | null;
+  feed_paused: FeedPaused | null;
 };
 
 /** The user's catalogue by its id or its .lrcat path, as the plugin knows it. */
 async function catalogFor(userId: string, catalog: string): Promise<CatalogRow | null> {
   const rows = (
     await pool.query<CatalogRow>(
-      `SELECT catalog_uuid, path, roots, keep_in_step, ${TS("feed_cursor")} AS feed_cursor
+      `SELECT catalog_uuid, path, roots, keep_in_step, ${TS("feed_cursor")} AS feed_cursor, feed_paused
        FROM lightroom_catalogs WHERE user_id = $1 ORDER BY updated_at DESC`,
       [userId],
     )
@@ -402,11 +414,12 @@ export async function feedPage(
   return { ...base, items, cursor: encodeCursor(last.ts, last.id), more };
 }
 
-/** Records what the plugin wrote as ledger rows (source `lifer`) and moves the saved cursor on. */
+/** Records what the plugin wrote as ledger rows (source `lifer`) and moves the saved cursor on
+ *  (left where it is without one). */
 export async function recordApplied(
   userId: string,
   catalogUuid: string,
-  cursor: { time: string },
+  cursor: { time: string } | null,
   photos: {
     captureId: string;
     keywords: Value[];
@@ -447,12 +460,47 @@ export async function recordApplied(
        JOIN lightroom_photos lp ON lp.user_id = $1 AND lp.catalog_uuid = $2 AND lp.capture_id = v."captureId"`,
       [userId, catalogUuid, batch, JSON.stringify(rows)],
     );
-    await db.query(
-      `UPDATE lightroom_catalogs SET feed_cursor = GREATEST(feed_cursor, $3::timestamptz)
-       WHERE user_id = $1 AND catalog_uuid = $2`,
-      [userId, catalogUuid, cursor.time],
-    );
+    if (cursor)
+      await db.query(
+        `UPDATE lightroom_catalogs SET feed_cursor = GREATEST(feed_cursor, $3::timestamptz)
+         WHERE user_id = $1 AND catalog_uuid = $2`,
+        [userId, catalogUuid, cursor.time],
+      );
   });
+}
+
+/** The person's choice on a held page: take the keywords off (the plugin writes them next round
+ *  without asking), or keep them, which settles every removal waiting since the plugin's cursor so
+ *  none is asked again. The cursor isn't moved, so the plugin still writes those pages' other changes. */
+export async function settleFeedPause(userId: string, catalogUuid: string, apply: boolean): Promise<boolean> {
+  const cat = await catalogFor(userId, catalogUuid);
+  if (!cat?.feed_paused || cat.catalog_uuid !== catalogUuid) return false;
+  if (apply) {
+    await pool.query(
+      `UPDATE lightroom_catalogs SET feed_paused = feed_paused || '{"approved": true}' WHERE user_id = $1 AND catalog_uuid = $2`,
+      [userId, catalogUuid],
+    );
+    return true;
+  }
+  let since = cat.feed_paused.since ? decodeCursor(cat.feed_paused.since) : null;
+  for (;;) {
+    const page = await feedPage(userId, cat, since, FEED_PAGE);
+    const drops = page.items.filter((i) => i.drop.length > 0);
+    if (drops.length)
+      await recordApplied(
+        userId,
+        catalogUuid,
+        null,
+        drops.map((i) => ({ captureId: i.captureId, keywords: [], drop: i.drop })),
+      );
+    since = page.cursor ? decodeCursor(page.cursor) : null;
+    if (!page.more || !since) break;
+  }
+  await pool.query(`UPDATE lightroom_catalogs SET feed_paused = NULL WHERE user_id = $1 AND catalog_uuid = $2`, [
+    userId,
+    catalogUuid,
+  ]);
+  return true;
 }
 
 const CatalogQuery = Type.String({ minLength: 1, maxLength: 4096, description: "The catalogue's .lrcat path or id" });
@@ -490,7 +538,18 @@ export async function lightroomFeedRoutes(fastify: FastifyInstance): Promise<voi
       if (!cat) return reply.code(404).send({ error: notRead(), code: "not_read" });
       if (!cat.keep_in_step)
         return { keepInStep: false, roots: cat.roots, items: [], deleted: [], cursor: null, more: false };
-      return feedPage(userId, cat, since, request.query.limit ?? FEED_PAGE);
+      if (cat.feed_paused && !cat.feed_paused.approved)
+        return {
+          keepInStep: true,
+          paused: true as const,
+          roots: cat.roots,
+          items: [],
+          deleted: [],
+          cursor: null,
+          more: false,
+        };
+      const page = await feedPage(userId, cat, since, request.query.limit ?? FEED_PAGE);
+      return cat.feed_paused ? { ...page, removalsApproved: true as const } : page;
     },
   );
 
@@ -505,6 +564,9 @@ export async function lightroomFeedRoutes(fastify: FastifyInstance): Promise<voi
             catalog: CatalogQuery,
             cursor: Type.String({ minLength: 1, maxLength: 200, description: "The page's `cursor`" }),
             photos: Type.Array(Applied, { maxItems: FEED_PAGE, description: "What was written, as the page sent it" }),
+            more: Type.Optional(
+              Type.Boolean({ description: "The page's `more`; the last page ends removals approved in the app" }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -519,6 +581,46 @@ export async function lightroomFeedRoutes(fastify: FastifyInstance): Promise<voi
       const cat = await catalogFor(userId, request.body.catalog);
       if (!cat) return reply.code(404).send({ error: notRead(), code: "not_read" });
       await recordApplied(userId, cat.catalog_uuid, cursor, request.body.photos);
+      if (cat.feed_paused?.approved && request.body.more !== true)
+        await pool.query(`UPDATE lightroom_catalogs SET feed_paused = NULL WHERE user_id = $1 AND catalog_uuid = $2`, [
+          userId,
+          cat.catalog_uuid,
+        ]);
+      return { ok: true };
+    },
+  );
+
+  app.post(
+    "/lightroom/v1/changes/paused",
+    {
+      preValidation: requireScope("userdata.write", [], { missingScope403: true }),
+      schema: {
+        body: Type.Object(
+          {
+            catalog: CatalogQuery,
+            cursor: Type.Optional(
+              Type.String({ minLength: 1, maxLength: 200, description: "The last cursor written, if any" }),
+            ),
+            removals: Type.Integer({ minimum: 0, description: "How many keywords the page would take off" }),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      if (!SINGLE_USER_MODE) return reply.code(400).send({ error: desktopOnly() });
+      const userId = request.user!.id;
+      const { cursor, removals } = request.body;
+      if (cursor && !decodeCursor(cursor)) return reply.code(400).send({ error: "Invalid cursor" });
+      const cat = await catalogFor(userId, request.body.catalog);
+      if (!cat) return reply.code(404).send({ error: notRead(), code: "not_read" });
+      const paused: FeedPaused = { at: new Date().toISOString(), since: cursor ?? null, removals, approved: false };
+      await pool.query(`UPDATE lightroom_catalogs SET feed_paused = $3 WHERE user_id = $1 AND catalog_uuid = $2`, [
+        userId,
+        cat.catalog_uuid,
+        JSON.stringify(paused),
+      ]);
       return { ok: true };
     },
   );

@@ -18,6 +18,7 @@ import {
   type PhotoKeyword,
   type Roots,
 } from "./keywordMap.js";
+import type { FeedPaused } from "./feed.js";
 import { isMassChange, planSync, type SyncPhoto } from "./plan.js";
 
 const POLL_MS = 60_000;
@@ -344,12 +345,12 @@ export async function syncSummary(userId: string, catalogUuid: string) {
      ORDER BY l.id`,
     [userId, ids],
   );
-  const paused = (
-    await pool.query<{ paused: Paused | null }>(
-      `SELECT paused FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2`,
+  const { paused, feed_paused: feedPaused } = (
+    await pool.query<{ paused: Paused | null; feed_paused: FeedPaused | null }>(
+      `SELECT paused, feed_paused FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2`,
       [userId, catalogUuid],
     )
-  ).rows[0]?.paused;
+  ).rows[0] ?? { paused: null, feed_paused: null };
   const ops = paused?.plan.ops ?? [];
   const merges = paused?.plan.merges ?? [];
   const names = new Map(
@@ -372,6 +373,7 @@ export async function syncSummary(userId: string, catalogUuid: string) {
           merges: merges.flatMap((m) => (names.has(m.from) ? [{ from: names.get(m.from)!, into: m.into }] : [])),
         }
       : null,
+    toLightroom: feedPaused && !feedPaused.approved ? { at: feedPaused.at, removals: feedPaused.removals } : null,
     batches: batches.rows.map((b) => {
       const own = notes.rows.filter((n) => n.batch === b.batch);
       return {

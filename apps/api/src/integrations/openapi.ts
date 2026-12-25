@@ -142,14 +142,21 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     get: {
       summary: "What changed in Lifer for a Lightroom catalogue (desktop app)",
       description:
-        "For the Lightroom Classic plugin's Keep in step. `catalog` is the `.lrcat` path or id of a catalogue Lifer has read (404 `not_read` otherwise). Each item is a photo of that catalogue changed since `since` (else since the last cursor posted), by its `path`: `keywords` is every confirmed species, event, tag and place it holds now, `drop` the values sync carried that it no longer holds, and `rating`, `flag`, `label` and `place` come only when they changed since last sent. Suggestions and private places never come. `deleted` lists photos deleted since. `keepInStep` false: nothing comes until it's turned on in Lifer. Write a page, then post its `cursor` to POST /lightroom/v1/changes/applied and pass it as `since` for the next while `more`. 400 on a server.",
+        "For the Lightroom Classic plugin's Keep in step. `catalog` is the `.lrcat` path or id of a catalogue Lifer has read (404 `not_read` otherwise). Each item is a photo of that catalogue changed since `since` (else since the last cursor posted), by its `path`: `keywords` is every confirmed species, event, tag and place it holds now, `drop` the values sync carried that it no longer holds, and `rating`, `flag`, `label`, `place`, `gps` and the templated `text` fields (Lightroom's metadata keys, each with its write rule) come only when they changed since last sent. Suggestions, private places and a sensitive species' coordinates never come. `deleted` lists photos deleted since. `keepInStep` false: nothing comes until it's turned on in Lifer. `paused` true: a page the person kept many keywords on waits for their choice in Lifer, and nothing comes; `removalsApproved` true: they chose to take them off, so write removals without asking. Write a page, then post its `cursor` to POST /lightroom/v1/changes/applied and pass it as `since` for the next while `more`. 400 on a server.",
     },
   },
   "/lightroom/v1/changes/applied": {
     post: {
       summary: "Tell Lifer what a page of changes wrote into Lightroom (desktop app)",
       description:
-        "Body `{ catalog, cursor, photos }`: the page's `cursor` and, for each photo written, its `captureId`, `keywords`, `drop` (left out or empty when removals were skipped) and the marks written, as the page sent them. Lifer keeps them so the next page and its own re-read of the catalogue know what Lightroom already has, and moves the catalogue's cursor on. Photos of another catalogue are ignored. 400 on a server.",
+        "Body `{ catalog, cursor, photos }`: the page's `cursor` and, for each photo written, its `captureId`, `keywords`, `drop` (left out or empty when removals were skipped) the marks and `gps` written as the page sent them, `text` for the templated fields that now hold the value sent, and the page's `more`. Lifer keeps them so the next page and its own re-read of the catalogue know what Lightroom already has, and moves the catalogue's cursor on. Photos of another catalogue are ignored. 400 on a server.",
+    },
+  },
+  "/lightroom/v1/changes/paused": {
+    post: {
+      summary: "Hold Keep in step for a catalogue until the person chooses in Lifer (desktop app)",
+      description:
+        "Body `{ catalog, cursor?, removals }`: the person chose to keep keywords a page would take off. Nothing comes from GET /lightroom/v1/changes (`paused` true) until they choose in Lifer to take them off or keep them; `cursor` is the last one written, so no change is lost. 400 on a server.",
     },
   },
   "/userdata/v1/species/{id}/card-crop": {
