@@ -28,6 +28,7 @@ import {
 } from "../lib/schema.js";
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 import { stripPreciseLocation } from "../uploads/exif.js";
+import { fileSha1 } from "../publish/render.js";
 import { sidecarFor, sidecarNamesOf } from "../uploads/sidecarNames.js";
 import { getMetadataTemplate, sensitiveCapturesAmong } from "../settings/metadataSettings.js";
 import { captureFacts, templateValues } from "../uploads/templateVars.js";
@@ -86,34 +87,38 @@ export interface StripPlan {
 }
 
 /** Copies src into dir as `name`, never replacing anything: a file already there with the same
- *  size counts as this one exported before (so a rerun continues), any other gets " (2)", " (3)"... */
+ *  bytes counts as this one copied before (so a rerun continues), any other gets " (2)", " (3)"...
+ *  Pass `sha1` when the source's SHA-1 is already known. */
 export async function copyWithoutOverwrite(
   src: string,
   dir: string,
   name: string,
-  size: number,
+  sha1?: string,
 ): Promise<{ target: string; copied: boolean }> {
   const ext = path.extname(name);
   const stem = path.basename(name, ext);
+  const size = (await stat(src)).size;
   for (let n = 1; ; n++) {
     const target = path.join(dir, n === 1 ? name : `${stem} (${n})${ext}`);
-    const existing = await stat(target).catch(() => null);
-    if (existing) {
-      if (existing.isFile() && existing.size === size) return { target, copied: false };
-      continue;
-    }
     try {
-      // EXCL: a file that appeared since the stat is still never overwritten.
+      // EXCL: a file already there is never overwritten.
       await copyFile(src, target, constants.COPYFILE_EXCL);
       return { target, copied: true };
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
-      // Only a partial copy of ours can be there: EXCL refused anything that already existed.
-      await unlink(target).catch(() => {});
-      throw err;
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+        // Only a partial copy of ours can be there: EXCL refused anything that already existed.
+        await unlink(target).catch(() => {});
+        throw err;
+      }
     }
+    // Same size isn't enough: an edited copy can keep its size.
+    const existing = await stat(target).catch(() => null);
+    if (existing?.isFile() && existing.size === size && (await sha1Of(target)) === (sha1 ??= await fileSha1(src)))
+      return { target, copied: false };
   }
 }
+
+const sha1Of = (file: string) => fileSha1(file).catch(() => null);
 
 interface PlannedFile {
   source: string;
@@ -125,13 +130,13 @@ interface PlannedFile {
 }
 
 /** Copies a sensitive species' file with its precise location removed: stripped as a hidden
- *  scratch copy in the destination first, so the same-size check still spots an earlier export. */
+ *  scratch copy in the destination first, so the same-bytes check still spots an earlier export. */
 async function copyStripped(file: PlannedFile, name: string, strip: StripPlan) {
   const scratch = path.join(file.dir, `.lifer-export-${randomUUID()}${path.extname(name)}`);
   try {
     await copyFile(file.source, scratch, constants.COPYFILE_EXCL);
     await stripPreciseLocation(scratch, strip);
-    return await copyWithoutOverwrite(scratch, file.dir, name, (await stat(scratch)).size);
+    return await copyWithoutOverwrite(scratch, file.dir, name);
   } finally {
     await rm(scratch, { force: true });
   }
@@ -265,7 +270,7 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
       try {
         outcome = file.strip
           ? await copyStripped(file, name, file.strip)
-          : await copyWithoutOverwrite(file.source, file.dir, name, file.size);
+          : await copyWithoutOverwrite(file.source, file.dir, name);
       } catch (err) {
         if (!file.strip) throw err;
         // Never exported with its location: left out instead.

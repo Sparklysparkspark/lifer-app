@@ -2,7 +2,7 @@
 // share), filed as the library files it or all in one folder. Nothing there is ever overwritten,
 // and a replaced copy goes to the system trash only while it's still the very file Lifer wrote.
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
@@ -10,6 +10,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { filingFolderForCapture, filingTarget, tripFolderSql } from "../uploads/managedFolders.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { moveToSystemTrash } from "../lib/originalsWrite.js";
+import { copyWithoutOverwrite } from "../albums/export.js";
 import type { PublishAdapter, PublishDestination } from "./destination.js";
 import { fileSha1 } from "./render.js";
 
@@ -32,29 +33,6 @@ async function subfolder(captureId: string): Promise<string> {
   const rel = path.relative(base, folder);
   if (rel.startsWith("..") || path.isAbsolute(rel)) return "";
   return c.trip ? path.join(path.basename(c.trip), rel) : rel;
-}
-
-/** Copies `src` into `dir` as `name`, or " (2)", " (3)"... when another file has the name. A file
- *  already there with the same SHA-1 is this copy (a run stopped before its ledger write). */
-// Not albums/export's copyWithoutOverwrite: it takes a same-size file for the same one, and an
-// edited copy can keep its size.
-async function placeCopy(src: string, dir: string, name: string, sha1: string): Promise<string> {
-  const ext = path.extname(name);
-  const stem = path.basename(name, ext);
-  for (let n = 1; ; n++) {
-    const target = path.join(dir, n === 1 ? name : `${stem} (${n})${ext}`);
-    try {
-      await copyFile(src, target, constants.COPYFILE_EXCL);
-      return target;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
-        // Only a partial copy of ours can be there: EXCL refused anything that already existed.
-        await unlink(target).catch(() => {});
-        throw err;
-      }
-      if ((await sha1Of(target)) === sha1) return target;
-    }
-  }
 }
 
 /** The .xmp sidecars render.ts wrote beside a copy whose format can't hold the metadata, each
@@ -126,7 +104,8 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
     async send(file, item) {
       const dir = path.join(root, flat ? "" : await subfolder(item.captureId));
       await mkdir(dir, { recursive: true });
-      const placed = await placeCopy(file, dir, item.filename, item.sha1);
+      // A file already there with the same bytes is this copy (a run stopped before its ledger write).
+      const placed = (await copyWithoutOverwrite(file, dir, item.filename, item.sha1)).target;
       await placeSidecars(file, placed);
       return path.relative(root, placed);
     },

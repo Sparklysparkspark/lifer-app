@@ -169,10 +169,11 @@ describe.skipIf(!url)("album export", () => {
 
   itWildlife("gives a different file of the same name a numeric suffix instead of overwriting it", async () => {
     const dest = freshDest();
-    writeFileSync(path.join(dest, "IMG_1.jpg"), "someone else's photo");
+    // The same size as the album's file: only its bytes tell them apart.
+    writeFileSync(path.join(dest, "IMG_1.jpg"), "edited ONE");
     const status = await exportTo(options(dest));
     expect(status).toMatchObject({ copied: 2, skipped: 0 });
-    expect(readFileSync(path.join(dest, "IMG_1.jpg"), "utf8")).toBe("someone else's photo");
+    expect(readFileSync(path.join(dest, "IMG_1.jpg"), "utf8")).toBe("edited ONE");
     expect(readFileSync(path.join(dest, "IMG_1 (2).jpg"), "utf8")).toBe("edited one");
     // And a rerun finds its own copy under the suffix.
     expect(await exportTo(options(dest))).toMatchObject({ copied: 0, skipped: 2 });
