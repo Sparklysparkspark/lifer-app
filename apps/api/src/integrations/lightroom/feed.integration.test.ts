@@ -1,0 +1,312 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+// The change feed the Lightroom plugin writes from: paging, per catalogue, only confirmed values,
+// private places left out, tombstones, and what a posted page records.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const desktop = vi.hoisted(() => ({ on: true }));
+vi.mock("@lifer/core/config.js", async (importOriginal) => {
+  const real = await importOriginal<Record<string, unknown>>();
+  return Object.defineProperty({ ...real }, "SINGLE_USER_MODE", { get: () => desktop.on });
+});
+
+const url = process.env.TEST_DATABASE_URL;
+const USER = "abcdabcd-0000-4000-8000-0000000f3e01";
+const PLUGIN = "com.example.lrm3-03-feed";
+const HOST = { host: "127.0.0.1:4310", "x-lifer-client": "1" };
+const CATALOG = "/Volumes/Archive A/Family Trips.lrcat";
+const OTHER = "/Volumes/Archive A/Other.lrcat";
+
+type Value = { kind: string; value: string; name: string };
+type Item = {
+  captureId: string;
+  path: string;
+  keywords: Value[];
+  drop: Value[];
+  rating?: number;
+  flag?: string;
+  label?: string;
+  place?: { country: string; state: string; name: string };
+};
+type Page = { keepInStep: boolean; items: Item[]; deleted: string[]; cursor: string | null; more: boolean };
+
+describe.skipIf(!url)("Lightroom change feed", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dataDir: string;
+  let key: string;
+  let species: { id: string; scientific_name: string };
+  const ids: Record<string, string> = {};
+
+  const get = async (query: string) => {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/lightroom/v1/changes?catalog=${encodeURIComponent(CATALOG)}${query}`,
+      headers: { ...HOST, "x-api-key": key },
+    });
+    return { status: res.statusCode, body: res.json() as Page & { error?: string } };
+  };
+  const applied = (cursor: string, photos: object[]) =>
+    app.inject({
+      method: "POST",
+      url: "/api/lightroom/v1/changes/applied",
+      headers: { ...HOST, "x-api-key": key },
+      payload: { catalog: CATALOG, cursor, photos },
+    });
+  // Everything since the start, page after page.
+  const all = async () => {
+    const items: Item[] = [];
+    let since = "";
+    for (;;) {
+      const { body } = await get(`&limit=2${since}`);
+      items.push(...body.items);
+      if (!body.more) return { items, cursor: body.cursor! };
+      since = `&since=${body.cursor}`;
+    }
+  };
+  const echo = (i: Item) => ({
+    captureId: i.captureId,
+    keywords: i.keywords,
+    drop: i.drop,
+    ...(i.rating !== undefined && { rating: i.rating }),
+    ...(i.flag !== undefined && { flag: i.flag }),
+    ...(i.label !== undefined && { label: i.label }),
+  });
+
+  async function cleanup() {
+    await db.query(`DELETE FROM api_keys WHERE plugin_id = $1`, [PLUGIN]);
+    await db.query(`DELETE FROM lightroom_catalogs WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM saved_spots WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM sync_tombstones WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+  }
+
+  async function photo(name: string, catalog: string, cols: Record<string, unknown>) {
+    const keys = Object.keys(cols);
+    const id = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, fingerprint, ${keys.join(", ")})
+         VALUES ($1, $2, ${keys.map((_, i) => `$${i + 3}`).join(", ")}) RETURNING id`,
+        [USER, `lrm3-03-${name}`, ...Object.values(cols)],
+      )
+    ).rows[0].id;
+    await db.query(
+      `INSERT INTO lightroom_photos (user_id, catalog_uuid, capture_id, image_uuid, path) VALUES ($1, $2, $3, $4, $5)`,
+      [USER, catalog, id, `img-${name}`, `/Volumes/Archive A/2024 Pictures/${name}.CR3`],
+    );
+    ids[name] = id;
+  }
+
+  beforeAll(async () => {
+    dataDir = mkdtempSync(path.join(tmpdir(), "lifer-lrm3-03-"));
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = dataDir;
+    process.env.APP_DATA_DIR = path.join(dataDir, "app-data");
+    process.env.SINGLE_USER_MODE = "1";
+    process.env.LIFER_LAUNCH_TOKEN = "lrm3-03-feed-test-launch-token";
+    db = new pg.Pool({ connectionString: url });
+    await cleanup();
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, modes) VALUES ($1, 'lrm3-03@test', 'x', '{wildlife,general}')`,
+      [USER],
+    );
+    species = (await db.query(`SELECT id, scientific_name FROM species ORDER BY scientific_name LIMIT 1`)).rows[0];
+    for (const c of [CATALOG, OTHER])
+      await db.query(
+        `INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path, keep_in_step) VALUES ($1, $2, $2, true)`,
+        [USER, c],
+      );
+    const event = (
+      await db.query<{ id: string }>(
+        `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind) VALUES ($1, 'Harbour Day', 'a', 'a', 'event') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    ids.trip = event;
+    await db.query(
+      `INSERT INTO saved_spots (user_id, name, lat, lon, geoprivacy) VALUES ($1, 'Secret Pond', 10, 10, 'private')`,
+      [USER],
+    );
+    await photo("confirmed", CATALOG, {
+      domain: "wildlife",
+      species_id: species.id,
+      identification_state: "confirmed",
+      tags: ["heron"],
+      quality_rating: 4,
+      cull_verdict: "pick",
+      cull_label: "red",
+      location_label: "Marsh Trail",
+    });
+    await photo("suggested", CATALOG, {
+      domain: "wildlife",
+      species_id: species.id,
+      identification_state: "suggested",
+      location_label: "Secret Pond",
+    });
+    await photo("event", CATALOG, { domain: "general", trip_id: event, tags: ["Team|Lions"], cull_label: "orange" });
+    await photo("other", OTHER, { domain: "general", tags: ["elsewhere"] });
+    const { issuePluginKey } = await import("../../plugins/pairing.js");
+    key = await issuePluginKey(USER, PLUGIN, "Feed App", ["userdata.read", "userdata.write"]);
+    const { installSchemas } = await import("../../lib/schema.js");
+    const { apiRoutes } = await import("../../apiRoutes.js");
+    const { desktopRequestGate } = await import("../../auth/desktopGate.js");
+    app = Fastify();
+    installSchemas(app);
+    await app.register(cookie);
+    app.addHook("onRequest", desktopRequestGate(4310));
+    await app.register(apiRoutes, { prefix: "/api" });
+    await app.ready();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (db) {
+      await cleanup();
+      await db.end();
+    }
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("pages through the catalogue's own photos with only confirmed values and no private place", async () => {
+    const { items } = await all();
+    const byId = new Map(items.map((i) => [i.captureId, i]));
+    expect(items.map((i) => i.captureId).sort()).toEqual([ids.confirmed, ids.suggested, ids.event].sort());
+
+    const confirmed = byId.get(ids.confirmed)!;
+    expect(confirmed.path).toBe("/Volumes/Archive A/2024 Pictures/confirmed.CR3");
+    expect(confirmed.keywords).toEqual([
+      { kind: "species", value: species.id, name: species.scientific_name },
+      { kind: "tag", value: "heron", name: "heron" },
+      { kind: "place", value: "Marsh Trail", name: "Marsh Trail" },
+    ]);
+    expect([confirmed.rating, confirmed.flag, confirmed.label]).toEqual([4, "pick", "red"]);
+    expect(confirmed.place).toEqual({ country: "", state: "", name: "Marsh Trail" });
+
+    // A suggestion never comes, nor a private place; nothing was sent before, so nothing is cleared.
+    const suggested = byId.get(ids.suggested)!;
+    expect(suggested.keywords).toEqual([]);
+    expect([suggested.rating, suggested.flag, suggested.label, suggested.place]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+
+    // A label Lightroom lacks stays out.
+    const event = byId.get(ids.event)!;
+    expect(event.keywords).toEqual([
+      { kind: "event", value: ids.trip, name: "Harbour Day" },
+      { kind: "tag", value: "Team|Lions", name: "Team|Lions" },
+    ]);
+    expect(event.label).toBeUndefined();
+  });
+
+  it("records a written page, then sends only what changed and what to take off", async () => {
+    const { items, cursor } = await all();
+    expect((await applied(cursor, items.map(echo))).statusCode).toBe(200);
+    const ledger = await db.query(
+      `SELECT count(*)::int AS n FROM lightroom_sync_ledger WHERE user_id = $1 AND source = 'lifer'`,
+      [USER],
+    );
+    expect(ledger.rows[0].n).toBeGreaterThan(0);
+
+    // Nothing changed since the saved cursor but the ties at it, which carry no marks now.
+    const again = await get("");
+    expect(again.body.items.every((i) => i.rating === undefined && i.flag === undefined && i.drop.length === 0)).toBe(
+      true,
+    );
+
+    await db.query(
+      `UPDATE captures_all SET tags = '{}', quality_rating = NULL, location_label = NULL, trip_id = NULL WHERE id = ANY($1)`,
+      [[ids.confirmed, ids.event]],
+    );
+    const next = await get(`&since=${cursor}`);
+    const byId = new Map(next.body.items.map((i) => [i.captureId, i]));
+    const confirmed = byId.get(ids.confirmed)!;
+    expect(confirmed.keywords).toEqual([{ kind: "species", value: species.id, name: species.scientific_name }]);
+    expect(confirmed.drop).toEqual(
+      expect.arrayContaining([
+        { kind: "tag", value: "heron", name: "heron" },
+        { kind: "place", value: "Marsh Trail", name: "Marsh Trail" },
+      ]),
+    );
+    expect([confirmed.rating, confirmed.flag]).toEqual([0, undefined]);
+    expect(confirmed.place).toEqual({ country: "", state: "", name: "" });
+    expect(byId.get(ids.event)!.drop).toEqual(
+      expect.arrayContaining([
+        { kind: "event", value: "Harbour Day", name: "Harbour Day" },
+        { kind: "tag", value: "Team|Lions", name: "Team|Lions" },
+      ]),
+    );
+
+    // Once written, the removals are settled.
+    expect((await applied(next.body.cursor!, next.body.items.map(echo))).statusCode).toBe(200);
+    await db.query(`UPDATE captures_all SET cull_label = 'blue' WHERE id = $1`, [ids.confirmed]);
+    const last = await get(`&since=${next.body.cursor}`);
+    expect(last.body.items).toHaveLength(1);
+    expect(last.body.items[0].drop).toEqual([]);
+    expect(last.body.items[0].label).toBe("blue");
+
+    // A renamed event comes again under its new name, and its old keyword goes.
+    await db.query(`UPDATE captures_all SET trip_id = $2 WHERE id = $1`, [ids.event, ids.trip]);
+    const back = await get(`&since=${last.body.cursor}`);
+    expect((await applied(back.body.cursor!, back.body.items.map(echo))).statusCode).toBe(200);
+    await db.query(`UPDATE trips SET name = 'Harbour Night' WHERE id = $1`, [ids.trip]);
+    const renamed = (await get(`&since=${back.body.cursor}`)).body.items;
+    expect(renamed.map((i) => i.captureId)).toEqual([ids.event]);
+    expect(renamed[0].keywords).toContainEqual({ kind: "event", value: ids.trip, name: "Harbour Night" });
+    expect(renamed[0].drop).toEqual([{ kind: "event", value: "Harbour Day", name: "Harbour Day" }]);
+  });
+
+  it("lists photos deleted since the cursor", async () => {
+    const { cursor } = await all();
+    await db.query(`DELETE FROM captures_all WHERE id = $1`, [ids.suggested]);
+    const res = await get(`&since=${cursor}`);
+    expect(res.body.deleted).toContain(ids.suggested);
+  });
+
+  it("sends nothing while Keep in step is off, and refuses an unread catalogue and a bad cursor", async () => {
+    await db.query(`UPDATE lightroom_catalogs SET keep_in_step = false WHERE user_id = $1 AND catalog_uuid = $2`, [
+      USER,
+      CATALOG,
+    ]);
+    try {
+      const off = await get("");
+      expect([off.status, off.body.keepInStep, off.body.items]).toEqual([200, false, []]);
+    } finally {
+      await db.query(`UPDATE lightroom_catalogs SET keep_in_step = true WHERE user_id = $1 AND catalog_uuid = $2`, [
+        USER,
+        CATALOG,
+      ]);
+    }
+    const unread = await app.inject({
+      method: "GET",
+      url: `/api/lightroom/v1/changes?catalog=${encodeURIComponent("/nowhere.lrcat")}`,
+      headers: { ...HOST, "x-api-key": key },
+    });
+    expect([unread.statusCode, unread.json().code]).toEqual([404, "not_read"]);
+    expect((await get("&since=bogus")).status).toBe(400);
+  });
+
+  it("answers a server with one sentence", async () => {
+    desktop.on = false;
+    try {
+      const res = await get("");
+      expect([res.status, res.body.error]).toEqual([
+        400,
+        "Keeping in step with Lightroom is for the Lifer desktop app.",
+      ]);
+    } finally {
+      desktop.on = true;
+    }
+  });
+});

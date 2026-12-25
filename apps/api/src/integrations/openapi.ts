@@ -138,6 +138,20 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Body `{ photos: [{ path, takenAt? }], tag }` or `{ photos, event: { id } }` (an existing event) or `{ photos, event: { name } }` (a new one; an event of that name is reused). Photos are matched by path, else by file name and capture time. An event replaces a photo's trip or event; files stay where they are. Photos Lifer doesn't hold are counted in `notHeld`, never imported. `changeId` names the change in Settings > Connected apps, where the user can undo it; null when nothing changed.",
     },
   },
+  "/lightroom/v1/changes": {
+    get: {
+      summary: "What changed in Lifer for a Lightroom catalogue (desktop app)",
+      description:
+        "For the Lightroom Classic plugin's Keep in step. `catalog` is the `.lrcat` path or id of a catalogue Lifer has read (404 `not_read` otherwise). Each item is a photo of that catalogue changed since `since` (else since the last cursor posted), by its `path`: `keywords` is every confirmed species, event, tag and place it holds now, `drop` the values sync carried that it no longer holds, and `rating`, `flag`, `label` and `place` come only when they changed since last sent. Suggestions and private places never come. `deleted` lists photos deleted since. `keepInStep` false: nothing comes until it's turned on in Lifer. Write a page, then post its `cursor` to POST /lightroom/v1/changes/applied and pass it as `since` for the next while `more`. 400 on a server.",
+    },
+  },
+  "/lightroom/v1/changes/applied": {
+    post: {
+      summary: "Tell Lifer what a page of changes wrote into Lightroom (desktop app)",
+      description:
+        "Body `{ catalog, cursor, photos }`: the page's `cursor` and, for each photo written, its `captureId`, `keywords`, `drop` (left out or empty when removals were skipped) and the marks written, as the page sent them. Lifer keeps them so the next page and its own re-read of the catalogue know what Lightroom already has, and moves the catalogue's cursor on. Photos of another catalogue are ignored. 400 on a server.",
+    },
+  },
   "/userdata/v1/species/{id}/card-crop": {
     put: {
       summary: "Set the crop of a species' featured photo",

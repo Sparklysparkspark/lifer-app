@@ -34,6 +34,7 @@ import {
   within,
 } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
+import { lightroomFeedRoutes } from "./feed.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { Roots } from "./keywordMap.js";
 import { LR_EPOCH_S, settlePaused, startLightroomWatch, syncJob, syncSummary } from "./watch.js";
@@ -213,6 +214,7 @@ function catalogPath(raw: string): string | null {
 export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
   const guard = { preValidation: [requireAuth, desktopOnly] };
+  await app.register(lightroomFeedRoutes);
 
   app.post(
     "/lightroom/tree",
