@@ -391,7 +391,7 @@ export interface SyncWrite {
 }
 
 // An event the re-read makes is filed like one started in Trips; nothing is moved into it.
-const eventFolder = (name: string) => path.join(ORIGINALS_DIR, "Trips", sanitizeForFilesystem(name) || "Event");
+export const eventFolder = (name: string) => path.join(ORIGINALS_DIR, "Trips", sanitizeForFilesystem(name) || "Event");
 
 /** Writes a re-read's plan in one transaction, every change a ledger row of the batch it answers,
  *  and moves the catalogue's read on to `readThrough`. A new species moves its photo's files, so

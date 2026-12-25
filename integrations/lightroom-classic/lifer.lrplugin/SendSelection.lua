@@ -1,21 +1,54 @@
 local LrApplication = import "LrApplication"
 local LrDialogs = import "LrDialogs"
-local LrExportSession = import "LrExportSession"
 local LrFileUtils = import "LrFileUtils"
 local LrPathUtils = import "LrPathUtils"
-local LrProgressScope = import "LrProgressScope"
 local LrTasks = import "LrTasks"
 local ConnectDialog = require "ConnectDialog"
 local LiferApi = require "LiferApi"
 
-local PREFIX = "lifer-from-lightroom-"
+local MAX_FILES = 10000
 
--- Exports a crashed or abandoned send left behind; the folder name ends in the time it was made.
-local function deleteStaleExports(temp)
-  for path in LrFileUtils.directoryEntries(temp) do
-    local made = tonumber(LrPathUtils.leafName(path):match("^" .. PREFIX .. "(%d+)$"))
-    if made and made < os.time() - 86400 then LrFileUtils.delete(path) end
+-- Each photo's file once (a virtual copy sends its master), with Lightroom's id by path, and the
+-- names of files that aren't on disk, which are listed rather than sent.
+local function filesOf(catalog, photos)
+  local targets, seenPhoto = {}, {}
+  local kinds = catalog:batchGetRawMetadata(photos, { "isVirtualCopy", "masterPhoto" })
+  for _, photo in ipairs(photos) do
+    local m = kinds[photo] or {}
+    local target = m.isVirtualCopy and m.masterPhoto or photo
+    if not seenPhoto[target] then
+      seenPhoto[target] = true
+      targets[#targets + 1] = target
+    end
   end
+  local paths, uuids, missing, seenPath = {}, {}, {}, {}
+  local meta = catalog:batchGetRawMetadata(targets, { "path", "uuid" })
+  for _, photo in ipairs(targets) do
+    local path = (meta[photo] or {}).path
+    if path and not seenPath[path] then
+      seenPath[path] = true
+      if LrFileUtils.exists(path) == "file" then
+        paths[#paths + 1] = path
+        uuids[path] = meta[photo].uuid
+      else
+        missing[#missing + 1] = LrPathUtils.leafName(path)
+      end
+    end
+  end
+  return paths, uuids, missing
+end
+
+-- "a.jpg, b.jpg and 3 more": a long list stays short.
+local function namesOf(names)
+  local shown = {}
+  for i = 1, math.min(#names, 5) do shown[i] = names[i] end
+  local text = table.concat(shown, ", ")
+  if #names > 5 then text = text .. " and " .. (#names - 5) .. " more" end
+  return text
+end
+
+local function plural(n, word)
+  return n .. " " .. word .. (n == 1 and "" or "s")
 end
 
 LrTasks.startAsyncTask(function()
@@ -24,64 +57,44 @@ LrTasks.startAsyncTask(function()
     LrDialogs.message("Send to the " .. app .. " app", "Sending photos works with the " .. app .. " app on this computer. For a server, import them in " .. app .. "'s own import page.", "info")
     return
   end
-  local photos = LrApplication.activeCatalog():getTargetPhotos()
+  local catalog = LrApplication.activeCatalog()
+  local photos = catalog:getTargetPhotos()
   if #photos == 0 then return end
   if not ConnectDialog.ensure() then return end
-  if LrDialogs.confirm("Send " .. #photos .. " photo" .. (#photos == 1 and "" or "s") .. " to " .. app .. "?",
-      "Lightroom makes full-size JPEG copies, with your keywords and ratings, and " .. app .. " adds them and works out the species. Your Lightroom photos aren't changed.", "Send") ~= "ok" then
+
+  local paths, uuids, missing = filesOf(catalog, photos)
+  if #paths == 0 then
+    LrDialogs.message("Nothing to send", "Lightroom can't find the files for these photos (" .. namesOf(missing) .. "). Is their drive connected?", "warning")
     return
   end
-
-  local temp = LrPathUtils.getStandardFilePath("temp")
-  deleteStaleExports(temp)
-  local folder = LrPathUtils.child(temp, PREFIX .. os.time())
-  LrFileUtils.createAllDirectories(folder)
-  local session = LrExportSession {
-    photosToExport = photos,
-    exportSettings = {
-      LR_export_destinationType = "specificFolder",
-      LR_export_destinationPathPrefix = folder,
-      LR_export_useSubfolder = false,
-      LR_collisionHandling = "rename",
-      LR_format = "JPEG",
-      LR_jpeg_quality = 0.92,
-      LR_size_doConstrain = false,
-      LR_metadata_keywordOptions = "lightroomHierarchical",
-      LR_embeddedMetadataOption = "all",
-      LR_removeLocationMetadata = false,
-      LR_minimizeEmbeddedMetadata = false,
-      LR_reimportExportedPhoto = false,
-      LR_outputSharpeningOn = false,
-    },
-  }
-  local progress = LrProgressScope { title = "Preparing photos for " .. app }
-  local done = 0
-  for _, rendition in session:renditions() do
-    rendition:waitForRender()
-    done = done + 1
-    progress:setPortionComplete(done, #photos)
+  if #paths > MAX_FILES then
+    LrDialogs.message("Too many photos", "Send up to " .. MAX_FILES .. " photos at a time.", "info")
+    return
   end
-  progress:done()
+  local note = app .. " adds them where they are, without copying them. Your Lightroom photos aren't changed."
+  if #missing > 0 then
+    note = note .. "\n\n" .. plural(#missing, "file") .. " can't be found and won't be sent: " .. namesOf(missing) .. "."
+  end
+  if LrDialogs.confirm("Send " .. plural(#paths, "photo") .. " to " .. app .. "?", note, "Send") ~= "ok" then return end
 
-  local started, err = LiferApi.importFolder(folder)
+  local started, err = LiferApi.call("POST", "/api/imports/v1/files", {
+    paths = paths,
+    mode = "in-place",
+    catalog = catalog:getPath(),
+    uuids = uuids,
+  }, true)
   if not started then
-    LrFileUtils.delete(folder)
     LrDialogs.message("Couldn't send to " .. app, err, "warning")
     return
   end
-  LrDialogs.message("Sent to " .. app, app .. " is adding the photos in the background. You can keep working.", "info")
-
-  -- The app copies from the folder while it runs, so it goes only once it says the import ended.
-  -- A check that gets no answer proves nothing; after many in a row the day-old cleanup takes it.
-  local misses = 0
-  for _ = 1, 7200 do
-    LrTasks.sleep(3)
-    local job, _, status = LiferApi.call("GET", "/api/imports/v1/jobs/" .. tostring(started.id), nil, true)
-    if (job and job.running == false) or status == 404 then
-      LrFileUtils.delete(folder)
-      return
-    end
-    misses = job and 0 or misses + 1
-    if misses >= 20 then return end
+  local copies = #(started.inBoth or {})
+  local copiesNote = copies > 0
+    and (plural(copies, "photo") .. " already in " .. app .. " as a copy " .. (copies == 1 and "was" or "were") .. " left out. To use Lightroom's files for them instead, read this catalogue on " .. app .. "'s Lightroom import page.")
+    or nil
+  if not started.id then
+    LrDialogs.message("Already in " .. app, copiesNote, "info")
+    return
   end
+  local sent = app .. " is adding the photos in the background. You can keep working."
+  LrDialogs.message("Sent to " .. app, copiesNote and (sent .. "\n\n" .. copiesNote) or sent, "info")
 end)

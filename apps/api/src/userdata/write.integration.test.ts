@@ -67,7 +67,9 @@ describe.skipIf(!url)("userdata.write endpoints (API key)", () => {
     for (const u of [USER, OTHER]) {
       await db.query(`DELETE FROM change_batches WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM user_species WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM originals WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM trips WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM api_keys WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM sessions WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM users WHERE id = $1`, [u]);
@@ -223,6 +225,103 @@ describe.skipIf(!url)("userdata.write endpoints (API key)", () => {
     await undo((res.json() as { changeId: string }).changeId);
     expect(await capture(c.rows[0].id)).toEqual({ quality_rating: 2, cull_verdict: null, cull_label: null });
     await db.query(`DELETE FROM captures_all WHERE id = $1`, [c.rows[0].id]);
+  });
+
+  it("tags and files photos matched by path, never another user's, and undoes it", async () => {
+    const held = async (user: string, ref: string, domain = "general") => {
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint, taken_at)
+         VALUES ($1, $2, gen_random_uuid()::text, '2026-05-01T10:00:00Z') RETURNING id`,
+        [user, domain],
+      );
+      await db.query(
+        `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+         VALUES ($1, $2, 'jpeg', 'path', $3, false, $4, 1)`,
+        [user, c.rows[0].id, ref, `kw-${user}-${ref}`],
+      );
+      return c.rows[0].id;
+    };
+    const a = await held(USER, "/Volumes/Shoot/game/A001.jpg");
+    const b = await held(USER, "/Volumes/Shoot/game/A002.jpg");
+    const theirs = await held(OTHER, "/Volumes/Shoot/game/A001.jpg");
+    const trip = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind) VALUES ($1, 'Old trip', '/x', '/x', 'trip') RETURNING id`,
+      [USER],
+    );
+    await db.query(`UPDATE captures_all SET trip_id = $1 WHERE id = $2`, [trip.rows[0].id, b]);
+    const row = async (id: string) =>
+      (await db.query(`SELECT tags, trip_id FROM captures_all WHERE id = $1`, [id])).rows[0] as {
+        tags: string[];
+        trip_id: string | null;
+      };
+    const photosSent = [
+      { path: "/Volumes/Shoot/game/A001.jpg" },
+      // Moved since Lifer saw it: found by name and capture time.
+      { path: "/Users/someone/Moved/A002.jpg", takenAt: "2026-05-01T10:00:00" },
+      { path: "/Volumes/Shoot/game/A999.jpg" },
+    ];
+
+    expect(
+      (await call("POST", "/api/userdata/v1/photos/keywords", READ, { photos: photosSent, tag: "x" })).json(),
+    ).toMatchObject({ code: "missing_scope" });
+    expect((await call("POST", "/api/userdata/v1/photos/keywords", WRITE, { photos: photosSent })).statusCode).toBe(
+      400,
+    );
+
+    const tagged = await call("POST", "/api/userdata/v1/photos/keywords", WRITE, {
+      photos: photosSent,
+      tag: "Team|Lions",
+    });
+    expect(tagged.json()).toMatchObject({ ok: true, changed: 2, notHeld: 1 });
+    expect((await row(a)).tags).toEqual(["Team|Lions"]);
+    expect((await row(b)).tags).toEqual(["Team|Lions"]);
+    expect((await row(theirs)).tags).toEqual([]);
+    // Sent again: nothing new to log.
+    const again = await call("POST", "/api/userdata/v1/photos/keywords", WRITE, {
+      photos: photosSent,
+      tag: "Team|Lions",
+    });
+    expect(again.json()).toMatchObject({ changeId: null, changed: 0 });
+
+    // A new event replaces the photo's trip; undo puts the trip back and drops the empty event.
+    const filed = await call("POST", "/api/userdata/v1/photos/keywords", WRITE, {
+      photos: photosSent,
+      event: { name: "Spring Final" },
+    });
+    expect(filed.json()).toMatchObject({ ok: true, changed: 2, notHeld: 1 });
+    const event = (await row(a)).trip_id!;
+    expect((await row(b)).trip_id).toBe(event);
+    expect((await db.query(`SELECT kind, name FROM trips WHERE id = $1`, [event])).rows[0]).toEqual({
+      kind: "event",
+      name: "Spring Final",
+    });
+    expect((await row(theirs)).trip_id).toBeNull();
+    // An existing event by id, and someone else's or a trip is not found.
+    expect(
+      (
+        await call("POST", "/api/userdata/v1/photos/keywords", WRITE, { photos: photosSent, event: { id: event } })
+      ).json(),
+    ).toMatchObject({ changeId: null, changed: 0 });
+    expect(
+      (
+        await call("POST", "/api/userdata/v1/photos/keywords", WRITE, {
+          photos: photosSent,
+          event: { id: trip.rows[0].id },
+        })
+      ).statusCode,
+    ).toBe(404);
+
+    await undo((filed.json() as { changeId: string }).changeId);
+    expect((await row(a)).trip_id).toBeNull();
+    expect((await row(b)).trip_id).toBe(trip.rows[0].id);
+    expect((await db.query(`SELECT 1 FROM trips WHERE id = $1`, [event])).rowCount).toBe(0);
+    await undo((tagged.json() as { changeId: string }).changeId);
+    expect((await row(a)).tags).toEqual([]);
+    expect((await row(b)).tags).toEqual([]);
+
+    await db.query(`DELETE FROM originals WHERE capture_id = ANY($1)`, [[a, b, theirs]]);
+    await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [[a, b, theirs]]);
+    await db.query(`DELETE FROM trips WHERE id = $1`, [trip.rows[0].id]);
   });
 
   it("sets the featured photo and crop, and undo puts the old ones back", async () => {

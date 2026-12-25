@@ -46,9 +46,9 @@ async function undoBatch<T extends { undo: (UndoStep | AppUndoStep)[] }>(
     const b = await claim(client);
     if (!b) return undefined;
     for (const step of b.undo) {
-      if (step.op === "restorePhotoMarks" || step.op === "restoreSpecies") await runAppUndoStep(userId, step);
-      else if (step.op === "deleteAlbum")
+      if (step.op === "deleteAlbum")
         await client.query(`DELETE FROM albums WHERE id = $1 AND user_id = $2`, [step.albumId, userId]);
+      else if (step.op !== "removeFromAlbum") await runAppUndoStep(userId, step);
       else {
         // Only a hand-picked album the user owns: a smart album's members come from its rules.
         const res = await client.query(

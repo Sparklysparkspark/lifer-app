@@ -29,6 +29,7 @@ import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { chooseFolders, unchooseFolders, unreadableReply } from "../library/setAside.js";
 import { identifyRoutes } from "./identifyRoutes.js";
 import { tagsRoutes } from "./tagsRoutes.js";
+import { filesImportRoutes } from "./filesRoutes.js";
 import { SourceTags, sourceTagsProblem, tagSourceOf } from "../captures/tagSources.js";
 import { userModes } from "../lib/modes.js";
 import { appName } from "../lib/appBuild.js";
@@ -110,10 +111,22 @@ let ended: Static<typeof Progress> | null = null;
 // The latest run's scan: once another scan has replaced it, its progress is no longer this run's.
 let currentImport: AppImport | null = null;
 
+/** Makes a started app import the one `/imports/v1/jobs/:id` reports; `folder` is what its files
+ *  are relative to. Returns its id. */
+export function trackAppImport(started: AppImport, keyId: string | null, folder: string): string {
+  currentImport = started;
+  currentRun++;
+  currentKey = keyId;
+  currentFolder = folder;
+  ended = null;
+  return String(currentRun);
+}
+
 export async function folderImportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
   await fastify.register(identifyRoutes);
   await fastify.register(tagsRoutes);
+  await fastify.register(filesImportRoutes);
 
   app.post(
     "/imports/v1/folders",
@@ -194,12 +207,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
         await unchooseFolders(userId, chosen);
         return reply.code(409).send({ error: "An import is already running." });
       }
-      currentImport = started;
-      currentRun++;
-      currentKey = request.apiKeyId ?? null;
-      currentFolder = folder;
-      ended = null;
-      return reply.code(202).send({ id: String(currentRun), mode });
+      return reply.code(202).send({ id: trackAppImport(started, request.apiKeyId ?? null, folder), mode });
     },
   );
 

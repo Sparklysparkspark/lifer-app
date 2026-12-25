@@ -935,9 +935,11 @@ export function startFolderImport(
   copy: boolean,
   keyId: string | null,
   options: Pick<AppImport, "domain" | "tagging"> = { domain: null, tagging: null },
+  /** In place only: just these files (and their same-stem pairs) under `folder`, not the whole folder. */
+  only: string[] | null = null,
 ): AppImport | null {
   const app: AppImport = { keyId, filed: [], skipped: [], ...options };
-  if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
+  if (!copy) return startScan(userId, folder, null, false, true, "skip", app, false, [], undefined, only) ? app : null;
   if (setAsideImporting()) return null;
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
@@ -989,6 +991,9 @@ export function startFolderImport(
   track(userId, [folder], { kind: "library", params: null });
   return app;
 }
+
+/** Resolves once the current scan (if any) has ended. */
+export const scanSettled = (): Promise<void> => reimportJob.settled();
 
 /** The progress of the current scan, for the owner only. `filed` (folder-relative) once it ends. */
 export function folderImportProgress(userId: string) {

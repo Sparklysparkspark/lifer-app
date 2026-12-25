@@ -1,17 +1,25 @@
 // The userdata.write routes: the few marks a companion app may set on the user's own photos and
 // species (rating, pick or reject, colour label; a species' featured photo and crop; "needs a better
-// photo"). Nothing that deletes, moves, reassigns or changes settings. A key's every change goes
+// photo"; a tag or event on photos matched by path). Nothing that deletes, moves, reassigns or
+// changes settings. A key's every change goes
 // into the change log (migration 166) under the app's name, with the steps that undo it, and
 // Settings > Connected apps lists and undoes them.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
+import { log } from "@lifer/core/lib/log.js";
 import { CULL_LABELS } from "@lifer/shared";
 import { IdParams, Nullable, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireScope } from "../auth/session.js";
 import { isRateLimited, recordAttempt } from "../auth/rateLimiter.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { setSpeciesCover, syncCoverCaptureXmp } from "../collection/routes.js";
+import { matchPhoto, photoIndex } from "../imports/identifyRoutes.js";
+import { addTagsTx, syncFilesInBackground } from "../captures/tags.js";
+import { USER_SOURCE } from "../captures/tagSources.js";
+import { linkSubjectsFromTags } from "../vehicles/subjectTags.js";
+import { eventFolder } from "../integrations/lightroom/apply.js";
+import { MAX_NAME_LENGTH } from "../lib/defaultName.js";
 
 // Plenty for marking a card's worth of photos one by one, not enough to flood the change log.
 const WRITES_PER_MINUTE = 600;
@@ -30,7 +38,16 @@ export type AppUndoStep =
       cover?: { photoId: string | null; chosenPhotoId: string | null } & Crop;
       crop?: Crop;
       needsBetterPhoto?: boolean;
-    };
+    }
+  // Photos put in `tripId` go back to the trip they had, unless moved since; an event the change
+  // made goes once it's empty.
+  | {
+      op: "restorePhotoTrips";
+      tripId: string;
+      photos: { captureId: string; tripId: string | null }[];
+      deleteEvent?: string;
+    }
+  | { op: "removePhotoTag"; tag: string; captureIds: string[] };
 
 const MARK_COLUMNS = { rating: "quality_rating", flag: "cull_verdict", label: "cull_label" } as const;
 
@@ -99,6 +116,36 @@ async function restoreSpecies(userId: string, step: Extract<AppUndoStep, { op: "
 
 export async function runAppUndoStep(userId: string, step: AppUndoStep): Promise<void> {
   if (step.op === "restoreSpecies") return restoreSpecies(userId, step);
+  if (step.op === "restorePhotoTrips") {
+    await pool.query(
+      `UPDATE captures_all c SET trip_id = v."tripId"
+       FROM jsonb_to_recordset($1::jsonb) AS v("captureId" uuid, "tripId" uuid)
+       WHERE c.id = v."captureId" AND c.user_id = $2 AND c.trip_id IS NOT DISTINCT FROM $3::uuid`,
+      [JSON.stringify(step.photos), userId, step.tripId],
+    );
+    if (step.deleteEvent)
+      await pool.query(
+        `DELETE FROM trips t WHERE t.id = $1 AND t.user_id = $2 AND t.kind = 'event'
+           AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)`,
+        [step.deleteEvent, userId],
+      );
+    return;
+  }
+  if (step.op === "removePhotoTag") {
+    const res = await pool.query<{ id: string }>(
+      `UPDATE captures_all SET tags = array_remove(tags, $1) WHERE id = ANY($2::uuid[]) AND user_id = $3 AND $1 = ANY(tags)
+       RETURNING id`,
+      [step.tag, step.captureIds, userId],
+    );
+    const ids = res.rows.map((r) => r.id);
+    await pool.query(`DELETE FROM capture_tag_sources WHERE capture_id = ANY($1) AND tag = $2 AND source = $3`, [
+      ids,
+      step.tag,
+      USER_SOURCE,
+    ]);
+    syncFilesInBackground(userId, ids, log);
+    return;
+  }
   const { op: _op, captureId, ...marks } = step;
   await applyPhotoMarks(userId, captureId, marks);
 }
@@ -150,6 +197,9 @@ const Changed = Type.Object({
     Uuid({ description: "The change as Lifer lists it in Connected apps; null when nothing changed" }),
   ),
 });
+// A Lightroom selection of a few thousand photos, in one undoable change.
+const MAX_KEYWORD_PHOTOS = 10000;
+const photoCount = (n: number) => (n === 1 ? "1 photo" : `${n} photos`);
 const Percent = Type.Number({ minimum: 0, maximum: 100 });
 const speciesNotFound = notFoundOnInvalidId("Species not found");
 
@@ -323,6 +373,161 @@ export async function userdataWriteRoutes(fastify: FastifyInstance): Promise<voi
   };
   app.put("/userdata/v1/species/:id/needs-better-photo", needsBetterOptions, needsBetter(true));
   app.delete("/userdata/v1/species/:id/needs-better-photo", needsBetterOptions, needsBetter(false));
+
+  // A tag or an event the Lightroom plugin just wrote as a keyword, on the photos Lifer holds of
+  // those files, matched as Identify matches them. Photos Lifer doesn't hold are counted, never imported.
+  app.post(
+    "/userdata/v1/photos/keywords",
+    {
+      // An older plugin key lacks the scope; 403 tells it to connect again.
+      preValidation: requireScope("userdata.write", [], { missingScope403: true }),
+      preHandler: writeBudget,
+      schema: {
+        body: Type.Object(
+          {
+            photos: Type.Array(
+              Type.Object(
+                {
+                  path: Type.String({ minLength: 1, maxLength: 4096, description: "The file's path" }),
+                  takenAt: Type.Optional(
+                    Type.String({
+                      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?",
+                      description: "Capture time on the camera's clock, for a file that moved",
+                    }),
+                  ),
+                },
+                { additionalProperties: false },
+              ),
+              { minItems: 1, maxItems: MAX_KEYWORD_PHOTOS },
+            ),
+            tag: Type.Optional(
+              Type.String({ minLength: 1, maxLength: 200, description: "A tag; `Team|Lions` for a facet tag" }),
+            ),
+            event: Type.Optional(
+              Type.Union([
+                Type.Object({ id: Uuid() }, { additionalProperties: false }),
+                Type.Object(
+                  { name: Type.String({ minLength: 1, maxLength: MAX_NAME_LENGTH, description: "A new event" }) },
+                  { additionalProperties: false },
+                ),
+              ]),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(
+          Type.Object({
+            ok: Type.Boolean(),
+            changeId: Nullable(Uuid({ description: "The change in Connected apps; null when nothing changed" })),
+            changed: Type.Integer({ description: "Photos that took the tag or event" }),
+            notHeld: Type.Integer({ description: "Paths that match no photo Lifer holds" }),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { photos, event } = request.body;
+      const tag = request.body.tag?.trim();
+      if (!tag === !event || (event && "name" in event && !event.name.trim()))
+        return reply.code(400).send({ error: "Send one tag or one event" });
+
+      const names = [...new Set(photos.map((p) => p.path.replace(/\\/g, "/").replace(/^.*\//, "")))];
+      const found = await pool.query<{ ref: string; id: string; content_hash: string; taken_at: Date | null }>(
+        `SELECT o.ref, c.id, o.content_hash, c.taken_at
+           FROM originals o JOIN library_captures c ON c.id = o.capture_id
+          WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', ''))
+                = ANY(SELECT lower(n) FROM unnest($2::text[]) n)
+          ORDER BY c.created_at, c.id`,
+        [userId, names],
+      );
+      const index = photoIndex(found.rows);
+      const ids = new Set<string>();
+      let notHeld = 0;
+      for (const p of photos) {
+        const match = matchPhoto(index, p.path, p.takenAt);
+        if (match) ids.add(match.id);
+        else notHeld++;
+      }
+      const none = { ok: true, changeId: null, changed: 0, notHeld };
+      if (ids.size === 0) return none;
+
+      if (tag) {
+        const lacking = await pool.query<{ id: string }>(
+          `SELECT id FROM library_captures WHERE id = ANY($1::uuid[]) AND user_id = $2 AND NOT $3 = ANY(tags)`,
+          [[...ids], userId, tag],
+        );
+        if (lacking.rows.length === 0) return none;
+        const added = await addTagsTx(
+          pool,
+          userId,
+          lacking.rows.map((r) => r.id),
+          [tag],
+        );
+        syncFilesInBackground(userId, added, request.log);
+        await linkSubjectsFromTags(userId, added);
+        const changeId = await recordChange(request, `Tagged ${photoCount(added.length)} ${tag.replace("|", ": ")}`, [
+          { op: "removePhotoTag", tag, captureIds: added },
+        ]);
+        return { ok: true, changeId, changed: added.length, notHeld };
+      }
+
+      // A photo belongs to one trip or event, so the event replaces it. Files stay where they are,
+      // as when Keep in step brings an event over; linked versions follow their photo.
+      const done = await withTransaction(async (db) => {
+        let tripId: string;
+        let made: string | undefined;
+        if ("id" in event!) {
+          const own = await db.query(`SELECT 1 FROM trips WHERE id = $1 AND user_id = $2 AND kind = 'event'`, [
+            event.id,
+            userId,
+          ]);
+          if (!own.rowCount) return null;
+          tripId = event.id;
+        } else {
+          const name = event!.name.trim();
+          const same = await db.query<{ id: string }>(
+            `SELECT id FROM trips WHERE user_id = $1 AND kind = 'event' AND lower(name) = lower($2) ORDER BY created_at LIMIT 1`,
+            [userId, name],
+          );
+          if (same.rows[0]) tripId = same.rows[0].id;
+          else {
+            const res = await db.query<{ id: string }>(
+              `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, start_date, end_date)
+               SELECT $1, $2, $3, $3, 'event', min(taken_at)::date, max(taken_at)::date
+                 FROM captures_all WHERE user_id = $1 AND id = ANY($4::uuid[])
+               RETURNING id`,
+              [userId, name, eventFolder(name), [...ids]],
+            );
+            tripId = made = res.rows[0].id;
+          }
+        }
+        const moved = await db.query<{ id: string; was: string | null }>(
+          `WITH old AS (
+             SELECT id, trip_id FROM captures_all
+              WHERE user_id = $2 AND deleted_at IS NULL AND trip_id IS DISTINCT FROM $1
+                AND (id = ANY($3::uuid[])
+                     OR id IN (SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($3::uuid[]) AND state = 'linked'))
+              FOR UPDATE)
+           UPDATE captures_all c SET trip_id = $1 FROM old WHERE c.id = old.id RETURNING c.id, old.trip_id AS was`,
+          [tripId, userId, [...ids]],
+        );
+        const name = (await db.query<{ name: string }>(`SELECT name FROM trips WHERE id = $1`, [tripId])).rows[0].name;
+        return { tripId, made, name, moved: moved.rows };
+      });
+      if (!done) return reply.code(404).send({ error: "Event not found" });
+      if (done.moved.length === 0) return none;
+      const changeId = await recordChange(request, `Put ${photoCount(done.moved.length)} in ${done.name}`, [
+        {
+          op: "restorePhotoTrips",
+          tripId: done.tripId,
+          photos: done.moved.map((m) => ({ captureId: m.id, tripId: m.was })),
+          ...(done.made ? { deleteEvent: done.made } : {}),
+        },
+      ]);
+      return { ok: true, changeId, changed: done.moved.length, notHeld };
+    },
+  );
 }
 
 function cropOf(r: { card_crop_x: string | null; card_crop_y: string | null; card_crop_size: string | null }): Crop {
