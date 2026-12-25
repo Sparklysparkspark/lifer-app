@@ -62,10 +62,16 @@ jobs:
       # The web app's API types are generated from the routes' schemas (npm run gen:api-types).
       - run: npm run check:api-types
 
-  test:
-    name: Unit and integration tests
+  # The suite in three shards on three machines, each with its own database (the API's integration
+  # files run one at a time, so one machine took over 20 minutes).
+  test-shard:
+    name: Unit and integration tests (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     services:
       postgres:
         # Pinned by digest like docker-compose.yml.
@@ -96,21 +102,56 @@ jobs:
         with:
           replace-npm: "true"
       # The web and phone apps' tests; core, API and pipeline run once below, under coverage.
-      - run: npm test -w web
-      - run: npm test -w mobile
+      - run: npm test -w web -- --shard=${{ matrix.shard }}/3
+      - if: matrix.shard == 1
+        run: npm test -w mobile
       # The Lightroom plugin's plain-assert Lua tests; Lightroom's Lua is 5.1-compatible, 5.4 runs them.
       - name: Lightroom plugin tests
+        if: matrix.shard == 1
         run: sudo apt-get install -y --no-install-recommends lua5.4 && lua5.4 tests/keywords_test.lua
         working-directory: integrations/lightroom-classic/lifer.lrplugin
       - name: Apply migrations
         run: npm run migrate
-      # *.integration.test.ts files skip themselves unless TEST_DATABASE_URL is set. This runs the
-      # core, API and pipeline tests with it set, unit and integration tests together, under
-      # coverage. The numbers are reported only; no threshold fails the build yet.
+      # *.integration.test.ts files skip themselves unless TEST_DATABASE_URL is set. This runs this
+      # shard's core, API and pipeline tests with it set, under coverage; the blob reports are
+      # merged into one coverage report below.
       - name: Integration tests with coverage
-        run: npm run test:coverage
+        run: npm run test:coverage -w @lifer/core -w api -w data-pipeline -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
         env:
           TEST_DATABASE_URL: postgres://lifer:lifer@localhost:5432/lifer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-${{ matrix.shard }}
+          path: |
+            packages/core/.vitest-reports/
+            apps/api/.vitest-reports/
+            packages/data-pipeline/.vitest-reports/
+          include-hidden-files: true
+          retention-days: 1
+
+  # The check's name, passing only when every shard passed; merges the shards' coverage. The
+  # numbers are reported only; no threshold fails the build yet.
+  test:
+    name: Unit and integration tests
+    needs: test-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: test "${{ needs.test-shard.result }}" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/npm-ci-retry.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-*
+          merge-multiple: true
+      - name: Merge the coverage
+        run: npm run test:coverage -w @lifer/core -w api -w data-pipeline -- --merge-reports && node scripts/coverage-summary.mjs
       - name: Upload the coverage reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
