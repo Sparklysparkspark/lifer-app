@@ -1,6 +1,6 @@
 // What a Lightroom keyword means in Lifer, by the product plan's rules. Pure: the caller looks up
 // links, species and events first, so a re-read and its tests share one set of rules.
-import type { Mode } from "@lifer/shared";
+import { FACET_KEYS, LEGACY_FACETS, VEHICLE_FACETS, type Mode } from "@lifer/shared";
 
 /** The keyword each kind of entity lives under, as `lightroom_catalogs.roots` keeps them. A root can
  *  be a path ("Animals > Birds") pointing at a keyword the person already keeps. */
@@ -60,6 +60,20 @@ function under(path: string[], root: string): boolean {
   return r.length > 0 && path.length > r.length && r.every((p, i) => path[i].trim().toLowerCase() === p);
 }
 
+// Facet keys by lowercase name: the fixed contract keys always, Vehicles' own and older spellings
+// while Vehicles is on.
+const CONTRACT = new Map(FACET_KEYS.map((f): [string, string] => [f.toLowerCase(), f]));
+const VEHICLE = new Map<string, string>([
+  ...VEHICLE_FACETS.map((f): [string, string] => [f.toLowerCase(), f]),
+  ...Object.entries(LEGACY_FACETS).map(([old, now]): [string, string] => [old.toLowerCase(), now]),
+]);
+
+/** The facet a top-level keyword names; the person's own spelling wins. */
+function facetNamed(name: string, ctx: KeywordContext): string | undefined {
+  const key = name.trim().toLowerCase();
+  return ctx.facets?.get(key) ?? (ctx.modes.has("vehicles") ? VEHICLE.get(key) : undefined) ?? CONTRACT.get(key);
+}
+
 // Events belong to the modes that aren't Wildlife; teams and players to Sports.
 const eventsOn = (modes: ReadonlySet<Mode>) => [...modes].some((m) => m !== "wildlife");
 
@@ -96,7 +110,7 @@ export function mapKeyword(k: PhotoKeyword, ctx: KeywordContext): Mapped | null 
     return { kind: "tag", uuid: k.uuid, tag: `Team|${leaf}` };
   if ((modes.has("sports") || facets.has("player")) && under(k.path, roots.player))
     return { kind: "tag", uuid: k.uuid, tag: `Player|${leaf}` };
-  const facet = k.path.length > 1 ? facets.get(k.path[0].trim().toLowerCase()) : undefined;
+  const facet = k.path.length > 1 ? facetNamed(k.path[0], ctx) : undefined;
   if (facet) return { kind: "tag", uuid: k.uuid, tag: `${facet}|${leaf}` };
   // A root keyword on its own says nothing; anything else is a plain tag, as the catalogue import reads it.
   const own = k.path.map((p) => p.trim().toLowerCase()).join();

@@ -67,6 +67,15 @@ describe("mapKeyword", () => {
     expect(mapKeyword(kw("e", "Players", "Sam Lee"), c)).toMatchObject({ tag: "Sam Lee" });
   });
 
+  it("reads the fixed facet keys, and Vehicles' own with Vehicles on, before any photo is tagged with them", () => {
+    expect(mapKeyword(kw("m", "Model", "911 GT3"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Model|911 GT3" });
+    expect(mapKeyword(kw("n", "Car number", "46"), ctx({}, ["vehicles"]))).toMatchObject({ tag: "Car|46" });
+    expect(mapKeyword(kw("o", "Operator", "Ryanair"), ctx({}, ["vehicles"]))).toMatchObject({ tag: "Operator|Ryanair" });
+    // Without Vehicles they're ordinary keywords; a bare facet keyword the person doesn't use stays theirs.
+    expect(mapKeyword(kw("o", "Operator", "Ryanair"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Ryanair" });
+    expect(mapKeyword(kw("c", "Class"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Class" });
+  });
+
   it("follows a root renamed or pointed at a nested keyword", () => {
     const c = ctx({ roots: { ...ctx().roots, species: "Animals > Birds" } });
     expect(mapKeyword(kw("a", "Animals", "Birds", "Ardea herodias"), c)).toMatchObject({ speciesId: "sp-heron" });
