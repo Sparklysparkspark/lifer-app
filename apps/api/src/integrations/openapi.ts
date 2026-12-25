@@ -932,6 +932,20 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/shares/{id}/exact-locations": {
     put: { summary: "Choose whether a share link shows where its photos were taken" },
   },
+  "/vehicles/catalog": {
+    post: {
+      summary: "Add your own vehicle",
+      description:
+        "A make, model or one-off under `parentId`, or on its own. Adding a name that's already yours returns that entry.",
+    },
+  },
+  "/vehicles/photos/subject": {
+    post: {
+      summary: "Confirm, reject or undo a vehicle on photos",
+      description:
+        "Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.",
+    },
+  },
 };
 
 // Every error response has this shape: `error` is a message to show a person, and `code`, when
