@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
+import type { PoolClient } from "pg";
 import { Type } from "typebox";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { IdParams, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
@@ -30,7 +31,7 @@ const Updated = Type.Object({ ok: Type.Boolean(), updated: Type.Optional(Type.In
 
 // Tags are written into each photo's managed files as keywords (uploads/exif.ts). A change to
 // many photos at once is written in the background, a few at a time: the tags are already saved.
-function syncFilesInBackground(
+export function syncFilesInBackground(
   userId: string,
   captureIds: string[],
   log: { error: (obj: object, msg: string) => void },
@@ -39,6 +40,75 @@ function syncFilesInBackground(
   void Promise.all(captureIds.map((id) => limit(() => syncCaptureXmpSidecarsLogged(userId, id)))).catch((err) =>
     log.error({ err }, "Writing changed tags to photo files failed"),
   );
+}
+
+type Db = Pick<PoolClient, "query">;
+
+/** Adds tags to the user's photos, keeping what each has; facet tags become the user's. Returns the
+ *  photos it reached. */
+export async function addTagsTx(db: Db, userId: string, captureIds: string[], tags: string[]): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `WITH upd AS (UPDATE library_captures SET tags = (
+       SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(tags || $1::text[]) AS t
+     ) WHERE id = ANY($2) AND user_id = $3
+     RETURNING id),
+     took AS (DELETE FROM capture_tag_sources s USING upd
+               WHERE s.capture_id = upd.id AND s.tag = ANY($1) AND s.source <> $4),
+     mine AS (${markFacetTags("upd.id", "upd, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5")})
+     SELECT id FROM upd`,
+    [tags, captureIds, userId, USER_SOURCE, FACET_TAG_SQL_RE],
+  );
+  return res.rows.map((r) => r.id);
+}
+
+/** Renames a tag on every photo that has it (hidden too, trashed not), merging it into `to` where a
+ *  photo has both. Both names become the user's. Returns the photos it changed. */
+export async function renameTagTx(db: Db, userId: string, from: string, to: string): Promise<string[]> {
+  // Lightroom keyword links follow in the same statement, so they never point at the old name.
+  const res = await db.query<{ id: string }>(
+    `WITH links AS (
+       UPDATE lightroom_keyword_links SET tag = $2, updated_at = now() WHERE user_id = $3 AND kind = 'tag' AND tag = $1
+     )
+     UPDATE captures_all SET tags = (
+     SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(array_replace(tags, $1, $2)) AS t
+   ) WHERE user_id = $3 AND $1 = ANY(tags) AND deleted_at IS NULL
+   RETURNING id`,
+    [from, to, userId],
+  );
+  const renamed = res.rows.map((r) => r.id);
+  await db.query(`DELETE FROM capture_tag_sources WHERE capture_id = ANY($1) AND tag IN ($2, $3)`, [renamed, from, to]);
+  await db.query(markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "confirmed", "$3", "$4", "$5"), [
+    renamed,
+    to,
+    userId,
+    USER_SOURCE,
+    FACET_TAG_SQL_RE,
+  ]);
+  return renamed;
+}
+
+/** Takes a tag off every photo that has it, hidden too; an app's re-send doesn't bring it back.
+ *  Returns the photos it changed. */
+export async function deleteTagTx(db: Db, userId: string, tag: string): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `WITH links AS (DELETE FROM lightroom_keyword_links WHERE user_id = $2 AND kind = 'tag' AND tag = $1)
+     UPDATE captures_all SET tags = array_remove(tags, $1)
+      WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL RETURNING id`,
+    [tag, userId],
+  );
+  const removed = res.rows.map((r) => r.id);
+  await db.query(
+    `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now() WHERE capture_id = ANY($1) AND tag = $2`,
+    [removed, tag],
+  );
+  await db.query(markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "rejected", "$3", "$4", "$5"), [
+    removed,
+    tag,
+    userId,
+    USER_SOURCE,
+    FACET_TAG_SQL_RE,
+  ]);
+  return removed;
 }
 
 export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> {
@@ -115,29 +185,12 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
       if (tags.length === 0) return { ok: true };
 
-      const res = await pool.query<{ id: string }>(
-        `WITH upd AS (UPDATE library_captures SET tags = (
-           SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(tags || $1::text[]) AS t
-         ) WHERE id = ANY($2) AND user_id = $3
-         RETURNING id),
-         took AS (DELETE FROM capture_tag_sources s USING upd
-                   WHERE s.capture_id = upd.id AND s.tag = ANY($1) AND s.source <> $4),
-         mine AS (${markFacetTags("upd.id", "upd, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5")})
-         SELECT id FROM upd`,
-        [tags, captureIds, userId, USER_SOURCE, FACET_TAG_SQL_RE],
-      );
+      const ids = await addTagsTx(pool, userId, captureIds, tags);
       // Sidecar sync can be slow for a large selection; tags are already saved, so sync in the
       // background, only for rows this user owns.
-      syncFilesInBackground(
-        userId,
-        res.rows.map((r) => r.id),
-        request.log,
-      );
-      await linkSubjectsFromTags(
-        userId,
-        res.rows.map((r) => r.id),
-      );
-      return { ok: true, updated: res.rowCount ?? 0 };
+      syncFilesInBackground(userId, ids, request.log);
+      await linkSubjectsFromTags(userId, ids);
+      return { ok: true, updated: ids.length };
     },
   );
 
@@ -181,34 +234,9 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (!from || !to) return reply.code(400).send({ error: "from and to are both required" });
       if (from === to) return { ok: true, updated: 0 };
 
-      // Lightroom keyword links follow in the same statement, so they never point at the old name.
-      const res = await pool.query<{ id: string }>(
-        `WITH links AS (
-           UPDATE lightroom_keyword_links SET tag = $2, updated_at = now() WHERE user_id = $3 AND kind = 'tag' AND tag = $1
-         )
-         UPDATE captures_all SET tags = (
-         SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(array_replace(tags, $1, $2)) AS t
-       ) WHERE user_id = $3 AND $1 = ANY(tags) AND deleted_at IS NULL
-       RETURNING id`,
-        [from, to, userId],
-      );
-      // Both names are the user's now.
-      const renamed = res.rows.map((r) => r.id);
-      await pool.query(`DELETE FROM capture_tag_sources WHERE capture_id = ANY($1) AND tag IN ($2, $3)`, [
-        renamed,
-        from,
-        to,
-      ]);
-      await pool.query(
-        markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "confirmed", "$3", "$4", "$5"),
-        [renamed, to, userId, USER_SOURCE, FACET_TAG_SQL_RE],
-      );
-      syncFilesInBackground(
-        userId,
-        res.rows.map((r) => r.id),
-        request.log,
-      );
-      return { ok: true, updated: res.rowCount ?? 0 };
+      const renamed = await withTransaction((client) => renameTagTx(client, userId, from, to));
+      syncFilesInBackground(userId, renamed, request.log);
+      return { ok: true, updated: renamed.length };
     },
   );
 
@@ -227,28 +255,9 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const tag = request.body.tag.trim();
       if (!tag) return reply.code(400).send({ error: "tag is required" });
 
-      const res = await pool.query<{ id: string }>(
-        `WITH links AS (DELETE FROM lightroom_keyword_links WHERE user_id = $2 AND kind = 'tag' AND tag = $1)
-         UPDATE captures_all SET tags = array_remove(tags, $1)
-          WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL RETURNING id`,
-        [tag, userId],
-      );
-      // An app's re-send doesn't bring it back.
-      const removed = res.rows.map((r) => r.id);
-      await pool.query(
-        `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now() WHERE capture_id = ANY($1) AND tag = $2`,
-        [removed, tag],
-      );
-      await pool.query(
-        markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "rejected", "$3", "$4", "$5"),
-        [removed, tag, userId, USER_SOURCE, FACET_TAG_SQL_RE],
-      );
-      syncFilesInBackground(
-        userId,
-        res.rows.map((r) => r.id),
-        request.log,
-      );
-      return { ok: true, updated: res.rowCount ?? 0 };
+      const removed = await withTransaction((client) => deleteTagTx(client, userId, tag));
+      syncFilesInBackground(userId, removed, request.log);
+      return { ok: true, updated: removed.length };
     },
   );
 }
