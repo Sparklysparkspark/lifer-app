@@ -84,9 +84,9 @@ function admitPairAttempt(request: FastifyRequest, reply: FastifyReply): boolean
   return true;
 }
 
-// The ticket routes take only the shell's own header, not the window's cookie: a ticket comes
-// from a launch, never from a page.
-async function requireShell(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+// Shell-only routes (the ticket routes, the library merge) take only the shell's own header, not
+// the window's cookie: they come from the shell, never from a page.
+export async function requireShell(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!SINGLE_USER_MODE || !hasLaunchTokenHeader(request)) reply.code(404).send({ error: "Not found" });
 }
 

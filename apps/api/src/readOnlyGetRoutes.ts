@@ -240,6 +240,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/trips/move-files/status",
   "/api/library/folder-status",
   "/api/library/watched-folders",
+  "/api/library/merge",
+  "/api/library/merge/decisions",
   "/api/library/inspect-folder",
   "/api/library/reimport/status",
   "/api/library/set-aside",
