@@ -1,6 +1,6 @@
 ---
 title: Modes
-description: In Beaver, what Wildlife and General do, the switcher, the All view, and turning a mode off.
+description: In Beaver, what each mode does, the switcher, the All view, and turning a mode off.
 ---
 
 # Modes
@@ -13,6 +13,7 @@ Beaver asks "What do you photograph?" on first run, and you can change the answe
 
 - **Wildlife:** photos by species, with the life list, rarity, regions, Explore, Collection and iNaturalist.
 - **Vehicles:** cars, aircraft, boats and trains, by make, model, event and car number. See [Vehicles](./vehicles.md).
+- **Sports:** games and meets, filed by event and season, with teams, rosters and players. See [Sports](./sports.md).
 - **General:** everything else, by date and folder, with the Library, Map, Albums and Stats.
 
 ## Switching

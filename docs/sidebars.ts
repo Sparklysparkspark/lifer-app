@@ -41,6 +41,7 @@ const sidebars: SidebarsConfig = {
         "guides/library-folders",
         "guides/modes",
         "guides/vehicles",
+        "guides/sports",
         "guides/publish",
         "guides/bring-your-library-over",
         "guides/metadata-and-file-names",
