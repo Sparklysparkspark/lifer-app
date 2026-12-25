@@ -6149,7 +6149,16 @@ export interface paths {
                 isGroup: boolean;
                 /** @description This file is the photo shown: of a RAW and its JPG in one capture, the JPG, which the photo is made from */
                 shown: boolean;
-                evidence: ("document_id" | "time_serial_suffix" | "suggested" | "manual" | "version_folder") | null;
+                evidence:
+                  | (
+                      | "document_id"
+                      | "time_serial_suffix"
+                      | "suggested"
+                      | "manual"
+                      | "version_folder"
+                      | "lightroom_publish"
+                    )
+                  | null;
               }[];
               /** @description One per photo of the group, the original first, in a steady order for a switcher */
               versions: {
@@ -12563,8 +12572,7 @@ export interface paths {
               reports: {
                 id: string;
                 report: {
-                  /** @constant */
-                  app: "lifer";
+                  app: "lifer" | "beaver";
                   version: string;
                   os: string;
                   arch: string;
@@ -12765,8 +12773,7 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @constant */
-              app: "lifer";
+              app: "lifer" | "beaver";
               version: string;
               os: string;
               arch: string;
@@ -17021,6 +17028,100 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/imports/v1/files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import photo files where they are (desktop app)
+     * @description Body `{ paths, mode: "in-place", catalog?, uuids? }`: up to 10,000 absolute file paths on the same computer, imported where they are with their folders kept as they are (a RAW and its edited JPEG beside it come together), as a background import reported by GET /imports/v1/jobs/{id}. Nothing is copied. A drive Lifer doesn't know yet joins Library locations. 400 for a relative path, a missing file, or a file straight in the home folder or its Desktop, Documents or Downloads; 409 while another import runs. Files Lifer already has where they are count as `alreadyHad`; files it holds a copy of elsewhere are left out and listed in the job's `inBoth` once the import has checked them (`inBoth` here stays empty). With `catalog` (a Lightroom catalogue Lifer has read) and `uuids` (Lightroom's photo id by path), the imported photos are linked to that catalogue.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description Absolute file paths */
+            paths: string[];
+            /**
+             * @description Files stay where they are; nothing is copied
+             * @constant
+             */
+            mode: "in-place";
+            /** @description The Lightroom catalogue (.lrcat) they're from */
+            catalog?: string;
+            /** @description Lightroom's id for each photo, by its path as sent */
+            uuids?: {
+              [key: string]: string;
+            };
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              id: string | null;
+              /** @constant */
+              mode: "in-place";
+              /** @description Always empty: files Lifer holds a copy of are listed in the job's `inBoth` once checked */
+              inBoth: {
+                path: string;
+                /** Format: uuid */
+                captureId: string;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the imports.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/imports/v1/folders": {
     parameters: {
       query?: never;
@@ -17032,7 +17133,7 @@ export interface paths {
     put?: never;
     /**
      * Import a folder of photos (desktop app)
-     * @description Starts a background import of a folder on the same computer: ratings, picks, labels and species keywords in the files' XMP are read as in Lifer's own import, and photos Lifer already has are skipped. `mode` `in-place` leaves the files where they are, but only inside a folder or drive Lifer already knows; anywhere else (or with `copy`) Lifer files a copy by species and the answer's `mode` says which happened. 409 while another import runs.
+     * @description Starts a background import of a folder on the same computer: ratings, picks, labels and species keywords in the files' XMP are read as in Lifer's own import, and photos Lifer already has are skipped. `mode` `in-place` leaves the files where they are, but only inside a folder or drive Lifer already knows; anywhere else (or with `copy`) Lifer files a copy by species and the answer's `mode` says which happened. 409 while another import runs. Optional `domain` files every photo in that mode (`general`, `sports`, ...; one that's on, else 400 `mode_off`; not `wildlife`, which keeps species matching). Optional `tags` maps a file's path relative to the folder to its facet tags (up to 5,000 files, the same tag rules as POST /imports/v1/tags), applied as that file is filed, so tags never arrive before their photo; a file skipped or left out gets none.
      */
     post: {
       parameters: {
@@ -17048,6 +17149,26 @@ export interface paths {
             path: string;
             /** @description in-place files stay where they are (only inside a library folder or drive); copy files a copy by species */
             mode: "in-place" | "copy";
+            /** @description File every photo in this mode (one that's on, not wildlife); left out, as Lifer decides */
+            domain?: "vehicles" | "general" | "sports";
+            /** @description Facet tags per file, by its path relative to the folder, applied as each file is filed */
+            tags?: {
+              [key: string]: {
+                /** @description Event, Team, Player, Number, Car, Make, Model or Class */
+                facet: "Event" | "Team" | "Player" | "Number" | "Car" | "Make" | "Model" | "Class";
+                /** @description Free text, trimmed, 1 to 200 characters, no | or control characters */
+                value: string;
+                /** @description confirmed joins the photo's tags (and its XMP); suggested is only offered to the user */
+                state: "confirmed" | "suggested";
+                /** @description Top-left corner and size as fractions 0 to 1 of the upright photo */
+                region?: {
+                  x: number;
+                  y: number;
+                  w: number;
+                  h: number;
+                };
+              }[];
+            };
           };
         };
       };
@@ -17534,7 +17655,7 @@ export interface paths {
     };
     /**
      * Progress of a folder import
-     * @description Counts of photos looked at, imported, already in Lifer, skipped and waiting for review. Once `running` is false, `files` lists each file Lifer filed or already had as `{ path, captureId }`: `path` is the folder as you sent it joined with the file's place inside it. Skipped and failed files are left out. 404 for any id but the latest import's.
+     * @description Counts of photos looked at, imported, already in Lifer, skipped and waiting for review. Once `running` is false, `files` lists each file Lifer filed or already had as `{ path, captureId }`: `path` is the folder as you sent it joined with the file's place inside it. Skipped and failed files are left out. For files sent by path, `inBoth` lists those Lifer holds a copy of elsewhere (`path`, `captureId`), left out, once they've been checked. 404 for any id but the latest import's.
      */
     get: {
       parameters: {
@@ -17565,6 +17686,12 @@ export interface paths {
               notWildlife?: number;
               error?: string | null;
               cancelled?: boolean;
+              /** @description Files sent by path that Lifer already holds a copy of elsewhere: left out, for the in-both relink. Comes once they've been checked */
+              inBoth?: {
+                path: string;
+                /** Format: uuid */
+                captureId: string;
+              }[];
               /** @description Once the import has ended: each file Lifer filed or already had, with its photo. Skipped and failed files are left out. */
               files?: {
                 /** @description The file's path: the folder as sent, joined with its place inside it */
@@ -17690,6 +17817,352 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tag photos Lifer already has with facet tags
+     * @description Body `{ photos: [{ captureId, tags } | { path, takenAt?, tags }] }`, up to 500; a path is matched as POST /imports/v1/identify/confirm matches. Each tag is `{ facet, value, state, region? }`: `facet` one of `Event`, `Team`, `Player`, `Number`, `Car`, `Make`, `Model`, `Class`; `value` free text, trimmed, 1 to 200 characters, no `|` or control characters; `state` `confirmed` (joins the photo's tags as `Facet|Value` and its XMP keywords) or `suggested` (only offered to the user, never written to a file); `region` `{ x, y, w, h }` as fractions of the upright photo. At most 200 tags per photo. Each send replaces this app's earlier tags on that photo, never the user's own or another app's; an empty list clears them. A tag the user removed is not added again. Per photo `status` `applied` or `not_in_lifer`; per tag `result` `added`, `already` or `rejected` (the user turned it down). Needs an API key: tags belong to the app whose key sent them. Never imports a photo.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            photos: (
+              | {
+                  /** Format: uuid */
+                  captureId: string;
+                  tags: {
+                    /** @description Event, Team, Player, Number, Car, Make, Model or Class */
+                    facet: "Event" | "Team" | "Player" | "Number" | "Car" | "Make" | "Model" | "Class";
+                    /** @description Free text, trimmed, 1 to 200 characters, no | or control characters */
+                    value: string;
+                    /** @description confirmed joins the photo's tags (and its XMP); suggested is only offered to the user */
+                    state: "confirmed" | "suggested";
+                    /** @description Top-left corner and size as fractions 0 to 1 of the upright photo */
+                    region?: {
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                    };
+                  }[];
+                }
+              | {
+                  /** @description The photo's file path */
+                  path: string;
+                  /** @description Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone */
+                  takenAt?: string;
+                  tags: {
+                    /** @description Event, Team, Player, Number, Car, Make, Model or Class */
+                    facet: "Event" | "Team" | "Player" | "Number" | "Car" | "Make" | "Model" | "Class";
+                    /** @description Free text, trimmed, 1 to 200 characters, no | or control characters */
+                    value: string;
+                    /** @description confirmed joins the photo's tags (and its XMP); suggested is only offered to the user */
+                    state: "confirmed" | "suggested";
+                    /** @description Top-left corner and size as fractions 0 to 1 of the upright photo */
+                    region?: {
+                      x: number;
+                      y: number;
+                      w: number;
+                      h: number;
+                    };
+                  }[];
+                }
+            )[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              results: ({
+                path: string | null;
+                captureId: string | null;
+                status: "applied" | "not_in_lifer";
+                tags: {
+                  facet: string;
+                  /** @description As stored, trimmed */
+                  value: string;
+                  state: "confirmed" | "suggested";
+                  /** @description added: new on the photo; already: the photo had it (a suggestion for a tag it already has is dropped); rejected: the user turned it down earlier */
+                  result: "added" | "already" | "rejected";
+                }[];
+              } & {
+                [key: string]: unknown;
+              })[];
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the imports.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add a rendered file as a version of a photo (desktop app)
+     * @description Body `{ exportPath, sourcePath, copyName? }`: a file rendered from the photo at `sourcePath` (as GET /imports/v1/versions/destination matches it), linked where it is as a version of that photo, under its species, trip and place. Nothing is copied or moved, and the photo's own files are never changed. `copyName` (a Lightroom virtual copy's name) becomes the version's label. The same `exportPath` again reads the file's new bytes into the same version (`republished` true), bringing it back from the Trash if it was there. Answers `versionId`. 404 `not_in_lifer` for a source Lifer doesn't hold, 400 for a relative or missing path or on a server.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The rendered file */
+            exportPath: string;
+            /** @description The photo it was rendered from */
+            sourcePath: string;
+            /** @description A virtual copy's name: the version's label */
+            copyName?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              versionId: string;
+              republished: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the imports.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    /**
+     * Send published versions to the Trash (desktop app)
+     * @description Body `{ ids }`: versions POST /imports/v1/versions added. They go to the Trash, where they can be restored for 7 days; any other id is left alone. Answers the ids `trashed`.
+     */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            ids: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              trashed: string[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the imports.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/versions/destination": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Where to render a version of a photo (desktop app)
+     * @description `path` is a photo Lifer holds: its file where Lifer has it, or the Lightroom file a read catalogue matched to it; a version of a photo answers as that photo. Answers `folder`, where Lifer's edits rule files an edit of it now, and that photo's `captureId`. With `versionId`, a version published before, the folder that version's file is in, so a republish replaces it. 404 `not_in_lifer` for a photo Lifer doesn't hold, 409 `no_species` for a Wildlife photo with no species yet, 409 `drive_missing` while the drive edits go to isn't connected, 400 on a server.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The source photo's file, as Lightroom knows it */
+          path: string;
+          /** @description A version published before */
+          versionId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              folder: string;
+              file: string | null;
+              /** Format: uuid */
+              captureId: string;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the imports.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -21251,6 +21724,8 @@ export interface paths {
           "application/json": {
             ids?: string[];
             kind?: "notWildlife" | "maybeWildlife";
+            /** @description Default general */
+            mode?: "general" | "vehicles";
           };
         };
       };
@@ -21262,7 +21737,7 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @description Photos being added as General */
+              /** @description Photos being added to the mode */
               queued: number;
               batchId: string | null;
             };
@@ -23313,6 +23788,403 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lightroom/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lightroom/sync */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              catalogs: {
+                catalogUuid: string;
+                path: string;
+                /** @description The keyword each kind lives under; "A > B" points at a nested one */
+                roots: {
+                  species: string;
+                  event: string;
+                  team: string;
+                  player: string;
+                  place: string;
+                };
+                ignored: string[];
+                keepInStep: boolean;
+                readThrough: string | null;
+                /** @description A read that would remove many keywords or merge events waits to be applied */
+                paused: boolean;
+              }[];
+              running: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    /** PUT /lightroom/sync */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            catalogUuid: string;
+            keepInStep?: boolean;
+            /** @description The keyword each kind lives under; "A > B" points at a nested one */
+            roots?: {
+              species: string;
+              event: string;
+              team: string;
+              player: string;
+              place: string;
+            };
+            /** @description Lightroom keyword ids never read */
+            ignored?: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/sync/paused": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /lightroom/sync/paused */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            catalogUuid: string;
+            apply: boolean;
+            /** @description Settles the removals held back on the way to Lightroom instead */
+            toLightroom?: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/sync/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lightroom/sync/summary */
+    get: {
+      parameters: {
+        query: {
+          catalog: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              error: string | null;
+              paused: {
+                at: string;
+                photos: number;
+                adds: number;
+                removals: number;
+                /** @description Events a Lightroom keyword merge would fold into another, waiting to be confirmed */
+                merges: {
+                  from: string;
+                  into: string;
+                }[];
+              } | null;
+              toLightroom: {
+                at: string;
+                removals: number;
+              } | null;
+              batches: {
+                /** Format: uuid */
+                batch: string;
+                at: string;
+                photos: number;
+                tagsAdded: number;
+                tagsRemoved: number;
+                species: number;
+                events: number;
+                newEvents: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                }[];
+                twoEvents: {
+                  /** Format: uuid */
+                  captureId: string;
+                  kept: string;
+                  dropped: string[];
+                }[];
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/sync/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /lightroom/sync/undo */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            batch: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lightroom/tree": {
     parameters: {
       query?: never;
@@ -23504,6 +24376,346 @@ export interface paths {
           };
         };
         /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/v1/changes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What changed in Lifer for a Lightroom catalogue (desktop app)
+     * @description For the Lightroom Classic plugin's Keep in step. `catalog` is the `.lrcat` path or id of a catalogue Lifer has read (404 `not_read` otherwise). Each item is a photo of that catalogue changed since `since` (else since the last cursor posted), by its `path`: `keywords` is every confirmed species, event, tag and place it holds now, `drop` the values sync carried that it no longer holds, and `rating`, `flag`, `label`, `place`, `gps` and the templated `text` fields (Lightroom's metadata keys, each with its write rule) come only when they changed since last sent. Suggestions, private places and a sensitive species' coordinates never come. `deleted` lists photos deleted since. `keepInStep` false: nothing comes until it's turned on in Lifer. `paused` true: a page the person kept many keywords on waits for their choice in Lifer, and nothing comes; `removalsApproved` true: they chose to take them off, so write removals without asking. Write a page, then post its `cursor` to POST /lightroom/v1/changes/applied and pass it as `since` for the next while `more`. 400 on a server.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The catalogue's .lrcat path or id */
+          catalog: string;
+          /** @description `cursor` from the last page written */
+          since?: string;
+          /** @description Page size, 1-200 (default 200) */
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description False: Keep in step is off for this catalogue, so nothing comes */
+              keepInStep: boolean;
+              roots: {
+                species: string;
+                event: string;
+                team: string;
+                player: string;
+                place: string;
+              };
+              items: {
+                /** Format: uuid */
+                captureId: string;
+                /** @description The file as the catalogue has it */
+                path: string;
+                updatedAt: string;
+                /** @description Every value the photo holds now; add what's missing */
+                keywords: {
+                  kind: "species" | "event" | "tag" | "place";
+                  /** @description A species id, event id (an event's name in `drop`), tag, or place path */
+                  value: string;
+                  /** @description The keyword's name: a scientific name, event name, tag or place path */
+                  name: string;
+                }[];
+                /** @description Values sync carried that the photo no longer holds; remove them */
+                drop: {
+                  kind: "species" | "event" | "tag" | "place";
+                  /** @description A species id, event id (an event's name in `drop`), tag, or place path */
+                  value: string;
+                  /** @description The keyword's name: a scientific name, event name, tag or place path */
+                  name: string;
+                }[];
+                /** @description 0 clears the rating */
+                rating?: number;
+                flag?: "pick" | "reject" | "none";
+                label?: "red" | "yellow" | "green" | "blue" | "purple" | "none";
+                /** @description "none" clears the coordinates */
+                gps?:
+                  | {
+                      latitude: number;
+                      longitude: number;
+                    }
+                  | "none";
+                /** @description Title, caption and credit templates, by Lightroom's key */
+                text?: {
+                  key: "title" | "headline" | "caption" | "creator" | "copyright" | "provider" | "rightsUsageTerms";
+                  value: string;
+                  /** @description fillEmpty: only an empty field; replace: an empty field or the value last sent; append: after the field's own text; overwrite: always */
+                  rule: "fillEmpty" | "replace" | "append" | "overwrite";
+                  /** @description The value last sent for this field */
+                  own?: string;
+                }[];
+                /** @description Lightroom's location fields; an empty string clears one */
+                place?: {
+                  country: string;
+                  state: string;
+                  name: string;
+                };
+              }[];
+              /** @description Photos deleted from Lifer since the cursor */
+              deleted: string[];
+              /** @description Post it back once this page is written */
+              cursor: string | null;
+              more: boolean;
+              /**
+               * @description A page that would take many keywords off waits for the person to choose in the app; nothing comes
+               * @constant
+               */
+              paused?: true;
+              /**
+               * @description The person chose in the app to take them off: write removals without asking
+               * @constant
+               */
+              removalsApproved?: true;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/v1/changes/applied": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tell Lifer what a page of changes wrote into Lightroom (desktop app)
+     * @description Body `{ catalog, cursor, photos }`: the page's `cursor` and, for each photo written, its `captureId`, `keywords`, `drop` (left out or empty when removals were skipped) the marks and `gps` written as the page sent them, `text` for the templated fields that now hold the value sent, and the page's `more`. Lifer keeps them so the next page and its own re-read of the catalogue know what Lightroom already has, and moves the catalogue's cursor on. Photos of another catalogue are ignored. 400 on a server.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The catalogue's .lrcat path or id */
+            catalog: string;
+            /** @description The page's `cursor` */
+            cursor: string;
+            /** @description What was written, as the page sent it */
+            photos: {
+              /** Format: uuid */
+              captureId: string;
+              keywords: {
+                kind: "species" | "event" | "tag" | "place";
+                /** @description A species id, event id (an event's name in `drop`), tag, or place path */
+                value: string;
+                /** @description The keyword's name: a scientific name, event name, tag or place path */
+                name: string;
+              }[];
+              drop: {
+                kind: "species" | "event" | "tag" | "place";
+                /** @description A species id, event id (an event's name in `drop`), tag, or place path */
+                value: string;
+                /** @description The keyword's name: a scientific name, event name, tag or place path */
+                name: string;
+              }[];
+              /** @description 0 clears the rating */
+              rating?: number;
+              flag?: "pick" | "reject" | "none";
+              label?: "red" | "yellow" | "green" | "blue" | "purple" | "none";
+              /** @description "none" clears the coordinates */
+              gps?:
+                | {
+                    latitude: number;
+                    longitude: number;
+                  }
+                | "none";
+              /** @description Templated fields now holding the value sent */
+              text?: {
+                key: "title" | "headline" | "caption" | "creator" | "copyright" | "provider" | "rightsUsageTerms";
+                value: string;
+              }[];
+            }[];
+            /** @description The page's `more`; the last page ends removals approved in the app */
+            more?: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/v1/changes/paused": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hold Keep in step for a catalogue until the person chooses in Lifer (desktop app)
+     * @description Body `{ catalog, cursor?, removals }`: the person chose to keep keywords a page would take off. Nothing comes from GET /lightroom/v1/changes (`paused` true) until they choose in Lifer to take them off or keep them; `cursor` is the last one written, so no change is lost. 400 on a server.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The catalogue's .lrcat path or id */
+            catalog: string;
+            /** @description The last cursor written, if any */
+            cursor?: string;
+            /** @description How many keywords the page would take off */
+            removals: number;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.write scope */
         401: {
           headers: {
             [name: string]: unknown;
@@ -32626,6 +33838,1008 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/publish/destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /publish/destinations */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              destinations: {
+                id: string;
+                /** @enum {unknown} */
+                kind: "folder" | "immich" | "applePhotos";
+                name: string;
+                config: {
+                  path?: string;
+                  /**
+                   * @description library: the moment's filing folder; flat: one folder
+                   * @enum {unknown}
+                   */
+                  layout?: "library" | "flat";
+                  albums?: boolean;
+                };
+                rule: {
+                  modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+                  /** @description Empty: no album filter */
+                  albumIds: string[];
+                  minRating: number | null;
+                };
+                hideSensitive: boolean;
+                retireReplaced: boolean;
+                paused: boolean;
+                confirmedAt: string | null;
+                lastRunAt: string | null;
+                /** @enum {unknown} */
+                lastState: "idle" | "sent" | "waiting" | "failed";
+                lastReason: string | null;
+                lastCounts: {
+                  toSend: number;
+                  alreadyThere: number;
+                  /** @description Moments with only a RAW file, which aren't sent */
+                  noEdit: number;
+                  /** @description Sent without their location */
+                  sensitive: number;
+                  /** @description On a drive that isn't connected */
+                  waiting: number;
+                  sent: number;
+                  failed: number;
+                } | null;
+                running: boolean;
+                keptBytes: number | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** POST /publish/destinations */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @enum {unknown} */
+            kind: "folder" | "immich" | "applePhotos";
+            name: string;
+            config?: {
+              /** @description folder: an existing folder outside the library */
+              path?: string;
+              /**
+               * @description library: the moment's filing folder; flat: one folder
+               * @enum {unknown}
+               */
+              layout?: "library" | "flat";
+              /** @description immich: put photos in albums named as in Lifer */
+              albums?: boolean;
+            };
+            rule?: {
+              modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+              /** @description Empty: no album filter */
+              albumIds: string[];
+              minRating: number | null;
+            };
+            hideSensitive?: boolean;
+            retireReplaced?: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              id: string;
+              /** @enum {unknown} */
+              kind: "folder" | "immich" | "applePhotos";
+              name: string;
+              config: {
+                path?: string;
+                /**
+                 * @description library: the moment's filing folder; flat: one folder
+                 * @enum {unknown}
+                 */
+                layout?: "library" | "flat";
+                albums?: boolean;
+              };
+              rule: {
+                modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+                /** @description Empty: no album filter */
+                albumIds: string[];
+                minRating: number | null;
+              };
+              hideSensitive: boolean;
+              retireReplaced: boolean;
+              paused: boolean;
+              confirmedAt: string | null;
+              lastRunAt: string | null;
+              /** @enum {unknown} */
+              lastState: "idle" | "sent" | "waiting" | "failed";
+              lastReason: string | null;
+              lastCounts: {
+                toSend: number;
+                alreadyThere: number;
+                /** @description Moments with only a RAW file, which aren't sent */
+                noEdit: number;
+                /** @description Sent without their location */
+                sensitive: number;
+                /** @description On a drive that isn't connected */
+                waiting: number;
+                sent: number;
+                failed: number;
+              } | null;
+              running: boolean;
+              keptBytes: number | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /publish/destinations/{id} */
+    delete: {
+      parameters: {
+        query?: {
+          /** @description 1 to also delete an Apple Photos destination's kept copies, which Photos may still use */
+          freeCopies?: "1";
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /** PATCH /publish/destinations/{id} */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name?: string;
+            config?: {
+              /**
+               * @description library: the moment's filing folder; flat: one folder
+               * @enum {unknown}
+               */
+              layout?: "library" | "flat";
+              albums?: boolean;
+            };
+            rule?: {
+              modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+              /** @description Empty: no album filter */
+              albumIds: string[];
+              minRating: number | null;
+            };
+            hideSensitive?: boolean;
+            retireReplaced?: boolean;
+            paused?: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              id: string;
+              /** @enum {unknown} */
+              kind: "folder" | "immich" | "applePhotos";
+              name: string;
+              config: {
+                path?: string;
+                /**
+                 * @description library: the moment's filing folder; flat: one folder
+                 * @enum {unknown}
+                 */
+                layout?: "library" | "flat";
+                albums?: boolean;
+              };
+              rule: {
+                modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+                /** @description Empty: no album filter */
+                albumIds: string[];
+                minRating: number | null;
+              };
+              hideSensitive: boolean;
+              retireReplaced: boolean;
+              paused: boolean;
+              confirmedAt: string | null;
+              lastRunAt: string | null;
+              /** @enum {unknown} */
+              lastState: "idle" | "sent" | "waiting" | "failed";
+              lastReason: string | null;
+              lastCounts: {
+                toSend: number;
+                alreadyThere: number;
+                /** @description Moments with only a RAW file, which aren't sent */
+                noEdit: number;
+                /** @description Sent without their location */
+                sensitive: number;
+                /** @description On a drive that isn't connected */
+                waiting: number;
+                sent: number;
+                failed: number;
+              } | null;
+              running: boolean;
+              keptBytes: number | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/publish/destinations/{id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/cancel */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/confirm */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description False when a run is going; this one follows it */
+              started: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/pause": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/pause */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              id: string;
+              /** @enum {unknown} */
+              kind: "folder" | "immich" | "applePhotos";
+              name: string;
+              config: {
+                path?: string;
+                /**
+                 * @description library: the moment's filing folder; flat: one folder
+                 * @enum {unknown}
+                 */
+                layout?: "library" | "flat";
+                albums?: boolean;
+              };
+              rule: {
+                modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+                /** @description Empty: no album filter */
+                albumIds: string[];
+                minRating: number | null;
+              };
+              hideSensitive: boolean;
+              retireReplaced: boolean;
+              paused: boolean;
+              confirmedAt: string | null;
+              lastRunAt: string | null;
+              /** @enum {unknown} */
+              lastState: "idle" | "sent" | "waiting" | "failed";
+              lastReason: string | null;
+              lastCounts: {
+                toSend: number;
+                alreadyThere: number;
+                /** @description Moments with only a RAW file, which aren't sent */
+                noEdit: number;
+                /** @description Sent without their location */
+                sensitive: number;
+                /** @description On a drive that isn't connected */
+                waiting: number;
+                sent: number;
+                failed: number;
+              } | null;
+              running: boolean;
+              keptBytes: number | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/preview */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description False when a run is going; this one follows it */
+              started: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/resume": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/resume */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              id: string;
+              /** @enum {unknown} */
+              kind: "folder" | "immich" | "applePhotos";
+              name: string;
+              config: {
+                path?: string;
+                /**
+                 * @description library: the moment's filing folder; flat: one folder
+                 * @enum {unknown}
+                 */
+                layout?: "library" | "flat";
+                albums?: boolean;
+              };
+              rule: {
+                modes: ("wildlife" | "vehicles" | "general" | "sports")[] | null;
+                /** @description Empty: no album filter */
+                albumIds: string[];
+                minRating: number | null;
+              };
+              hideSensitive: boolean;
+              retireReplaced: boolean;
+              paused: boolean;
+              confirmedAt: string | null;
+              lastRunAt: string | null;
+              /** @enum {unknown} */
+              lastState: "idle" | "sent" | "waiting" | "failed";
+              lastReason: string | null;
+              lastCounts: {
+                toSend: number;
+                alreadyThere: number;
+                /** @description Moments with only a RAW file, which aren't sent */
+                noEdit: number;
+                /** @description Sent without their location */
+                sensitive: number;
+                /** @description On a drive that isn't connected */
+                waiting: number;
+                sent: number;
+                failed: number;
+              } | null;
+              running: boolean;
+              keptBytes: number | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /publish/destinations/{id}/run */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description False when a run is going; this one follows it */
+              started: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/publish/destinations/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /publish/destinations/{id}/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result: {
+                /** @enum {unknown} */
+                state: "idle" | "sent" | "waiting" | "failed";
+                reason: string | null;
+                counts: {
+                  toSend: number;
+                  alreadyThere: number;
+                  /** @description Moments with only a RAW file, which aren't sent */
+                  noEdit: number;
+                  /** @description Sent without their location */
+                  sensitive: number;
+                  /** @description On a drive that isn't connected */
+                  waiting: number;
+                  sent: number;
+                  failed: number;
+                };
+              } | null;
+              destinationId: string | null;
+              dryRun: boolean;
+              counts: {
+                toSend: number;
+                alreadyThere: number;
+                /** @description Moments with only a RAW file, which aren't sent */
+                noEdit: number;
+                /** @description Sent without their location */
+                sensitive: number;
+                /** @description On a drive that isn't connected */
+                waiting: number;
+                sent: number;
+                failed: number;
+              };
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/regions": {
     parameters: {
       query?: never;
@@ -37642,6 +39856,11 @@ export interface paths {
                   };
                 };
               };
+              /** @description Only with Vehicles on */
+              vehicleKinds?: ("car" | "aircraft" | "boat" | "train")[];
+              /** @enum {unknown} */
+              vehiclePreset?:
+                "spotter" | "motorsport" | "carShow" | "planeSpotter" | "shipSpotter" | "trainSpotter" | "video";
             } & {
               [key: string]: unknown;
             };
@@ -40848,6 +43067,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/settings/library-state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /settings/library-state */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              photos: number;
+              albums: number;
+              trips: number;
+              otherModes: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings/locale": {
     parameters: {
       query?: never;
@@ -43385,6 +45672,83 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/settings/vehicles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /settings/vehicles */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            vehicleKinds: ("car" | "aircraft" | "boat" | "train")[];
+            /** @enum {unknown} */
+            vehiclePreset:
+              "spotter" | "motorsport" | "carShow" | "planeSpotter" | "shipSpotter" | "trainSpotter" | "video";
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              vehicleKinds: ("car" | "aircraft" | "boat" | "train")[];
+              /** @enum {unknown} */
+              vehiclePreset:
+                "spotter" | "motorsport" | "carShow" | "planeSpotter" | "shipSpotter" | "trainSpotter" | "video";
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -49028,6 +51392,2201 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sports/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tag photos with a team or player
+     * @description Send the answer's `applied` to POST /sports/apply/undo to take it back.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            captureIds: string[];
+            /** Format: uuid */
+            teamId?: string;
+            /** Format: uuid */
+            playerId?: string;
+            /** Format: uuid */
+            seasonId?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description The tags the apply added, per photo; send them back to undo */
+              applied: {
+                /** Format: uuid */
+                captureId: string;
+                tags: string[];
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/apply/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Undo tagging photos with a team or player */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The tags the apply added, per photo; send them back to undo */
+            applied: {
+              /** Format: uuid */
+              captureId: string;
+              tags: string[];
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Photos whose tags changed */
+              updated: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/events */
+    get: {
+      parameters: {
+        query?: {
+          seasonId?: string;
+          /** @description A sport id from the shared list */
+          sport?:
+            | "soccer"
+            | "basketball"
+            | "baseball"
+            | "softball"
+            | "american-football"
+            | "ice-hockey"
+            | "field-hockey"
+            | "volleyball"
+            | "rugby"
+            | "cricket"
+            | "lacrosse"
+            | "netball"
+            | "handball"
+            | "water-polo"
+            | "tennis"
+            | "athletics"
+            | "cross-country"
+            | "swimming"
+            | "gymnastics"
+            | "wrestling"
+            | "cycling"
+            | "golf"
+            | "other";
+          from?: string;
+          to?: string;
+          limit?: number;
+          offset?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: ({
+                /** Format: uuid */
+                tripId: string;
+                name: string;
+                date: string | null;
+                sport: string;
+                seasonId: string | null;
+                startsAt: string | null;
+                endsAt: string | null;
+                venue: string | null;
+                lat: number | null;
+                lon: number | null;
+                score: string | null;
+                teams: ({
+                  /** Format: uuid */
+                  teamId: string;
+                  side: ("home" | "away") | null;
+                  name: string;
+                } & {
+                  [key: string]: unknown;
+                })[];
+                photoCount: number;
+                firstTakenAt: string | null;
+                lastTakenAt: string | null;
+                coverPhotoId: string | null;
+              } & {
+                [key: string]: unknown;
+              })[];
+              total: number;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** POST /sports/events */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /**
+             * Format: uuid
+             * @description An existing trip of kind event to give Sports facts
+             */
+            tripId?: string;
+            name?: string;
+            /** Format: date */
+            date: string;
+            /** @description A sport id from the shared list */
+            sport:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            seasonId?: string | null;
+            startsAt?: string | null;
+            endsAt?: string | null;
+            venue?: string | null;
+            lat?: number | null;
+            lon?: number | null;
+            score?: string | null;
+            teams?: {
+              /** Format: uuid */
+              teamId: string;
+              side: ("home" | "away") | null;
+            }[];
+            captureIds?: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              tripId: string;
+              seasonId: string | null;
+              changed: number;
+              /** @description Files are moving to their new folders; see /places/file-moves/status */
+              movingFiles: boolean;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/events/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/events/{id} */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              tripId: string;
+              name: string;
+              date: string | null;
+              sport: string;
+              seasonId: string | null;
+              startsAt: string | null;
+              endsAt: string | null;
+              venue: string | null;
+              lat: number | null;
+              lon: number | null;
+              score: string | null;
+              teams: ({
+                /** Format: uuid */
+                teamId: string;
+                side: ("home" | "away") | null;
+                name: string;
+              } & {
+                [key: string]: unknown;
+              })[];
+              photoCount: number;
+              firstTakenAt: string | null;
+              lastTakenAt: string | null;
+              coverPhotoId: string | null;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    /** DELETE /sports/events/{id} */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /** PATCH /sports/events/{id} */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description A sport id from the shared list */
+            sport?:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            seasonId?: string | null;
+            startsAt?: string | null;
+            endsAt?: string | null;
+            venue?: string | null;
+            lat?: number | null;
+            lon?: number | null;
+            score?: string | null;
+            teams?: {
+              /** Format: uuid */
+              teamId: string;
+              side: ("home" | "away") | null;
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/sports/events/{id}/merge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /sports/events/{id}/merge */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            eventId: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              changed: number;
+              /** @description Files are moving to their new folders; see /places/file-moves/status */
+              movingFiles: boolean;
+              merged: {
+                name: string;
+                date: string;
+                sport: string;
+                seasonId: string | null;
+                startsAt: string | null;
+                endsAt: string | null;
+                venue: string | null;
+                lat: number | null;
+                lon: number | null;
+                score: string | null;
+                teams: ({
+                  /** Format: uuid */
+                  teamId: string;
+                  side: ("home" | "away") | null;
+                } & {
+                  [key: string]: unknown;
+                })[];
+                captureIds: string[];
+              } & {
+                [key: string]: unknown;
+              };
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/players": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/players */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              players: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/players/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete a player
+     * @description Takes the Player tag off their photos. Send `removed` to POST /sports/restore to undo.
+     */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description What the delete took away; send it back to undo */
+              removed: {
+                /** @description Trimmed, 1 to 200 characters, no | */
+                name: string;
+                sport?: string;
+                shortName?: string | null;
+                roster: {
+                  /** Format: uuid */
+                  teamId: string;
+                  /** Format: uuid */
+                  playerId: string;
+                  seasonId: string | null;
+                  number: string | null;
+                  position: string | null;
+                }[];
+                captureIds: string[];
+              };
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /**
+     * Rename a player
+     * @description Renames the Player tag on every photo with it. 409 with `name_taken` and a `suggestion` when another player has the name.
+     */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description Trimmed, 1 to 200 characters, no | */
+            name: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              player: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+              };
+              updated: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/sports/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Undo a team or player delete
+     * @description The restored team or player gets a new `id`.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            kind: "team" | "player";
+            /** @description What the delete took away; send it back to undo */
+            removed: {
+              /** @description Trimmed, 1 to 200 characters, no | */
+              name: string;
+              sport?: string;
+              shortName?: string | null;
+              roster: {
+                /** Format: uuid */
+                teamId: string;
+                /** Format: uuid */
+                playerId: string;
+                seasonId: string | null;
+                number: string | null;
+                position: string | null;
+              }[];
+              captureIds: string[];
+            };
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              updated: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/roster/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Take a player off a roster
+     * @description The player and their tags stay.
+     */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/seasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/seasons */
+    get: {
+      parameters: {
+        query?: {
+          /** @description A sport id from the shared list */
+          sport?:
+            | "soccer"
+            | "basketball"
+            | "baseball"
+            | "softball"
+            | "american-football"
+            | "ice-hockey"
+            | "field-hockey"
+            | "volleyball"
+            | "rugby"
+            | "cricket"
+            | "lacrosse"
+            | "netball"
+            | "handball"
+            | "water-polo"
+            | "tennis"
+            | "athletics"
+            | "cross-country"
+            | "swimming"
+            | "gymnastics"
+            | "wrestling"
+            | "cycling"
+            | "golf"
+            | "other";
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: ({
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                name: string;
+                startsOn: string | null;
+                endsOn: string | null;
+              } & {
+                [key: string]: unknown;
+              })[];
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** POST /sports/seasons */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description A sport id from the shared list */
+            sport:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            name: string;
+            startsOn?: string | null;
+            endsOn?: string | null;
+            eventIds?: string[];
+            roster?: {
+              /** Format: uuid */
+              teamId: string;
+              /** Format: uuid */
+              playerId: string;
+              number: string | null;
+              position: string | null;
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              sport: string;
+              name: string;
+              startsOn: string | null;
+              endsOn: string | null;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/seasons/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /sports/seasons/{id} */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              removed: {
+                sport: string;
+                name: string;
+                startsOn: string | null;
+                endsOn: string | null;
+                eventIds: string[];
+                roster: {
+                  /** Format: uuid */
+                  teamId: string;
+                  /** Format: uuid */
+                  playerId: string;
+                  number: string | null;
+                  position: string | null;
+                }[];
+              } & {
+                [key: string]: unknown;
+              };
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /** PATCH /sports/seasons/{id} */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name?: string;
+            startsOn?: string | null;
+            endsOn?: string | null;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/sports/teams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/teams */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              teams: {
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                name: string;
+                shortName: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Add a team
+     * @description 409 with `name_taken` for a name already used.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description A sport id from the shared list */
+            sport:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            /** @description Trimmed, 1 to 200 characters, no | */
+            name: string;
+            shortName?: string | null;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              sport: string;
+              name: string;
+              shortName: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/teams/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete a team
+     * @description Takes its Team tag off its photos; players and their tags stay. Send `removed` to POST /sports/restore to undo.
+     */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description What the delete took away; send it back to undo */
+              removed: {
+                /** @description Trimmed, 1 to 200 characters, no | */
+                name: string;
+                sport?: string;
+                shortName?: string | null;
+                roster: {
+                  /** Format: uuid */
+                  teamId: string;
+                  /** Format: uuid */
+                  playerId: string;
+                  seasonId: string | null;
+                  number: string | null;
+                  position: string | null;
+                }[];
+                captureIds: string[];
+              };
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /**
+     * Change a team
+     * @description A new name renames the Team tag on every photo with it.
+     */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description A sport id from the shared list */
+            sport?:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            /** @description Trimmed, 1 to 200 characters, no | */
+            name?: string;
+            shortName?: string | null;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              team: {
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                name: string;
+                shortName: string | null;
+              };
+              updated: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/sports/teams/{id}/roster": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/teams/{id}/roster */
+    get: {
+      parameters: {
+        query?: {
+          seasonId?: string;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              roster: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                teamId: string;
+                /** Format: uuid */
+                playerId: string;
+                name: string;
+                seasonId: string | null;
+                number: string | null;
+                position: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Add a player to a roster
+     * @description Finds or creates the player by name, or updates their number and position on the roster.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description Trimmed, 1 to 200 characters, no | */
+            name: string;
+            number?: string | null;
+            position?: string | null;
+            seasonId?: string | null;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              /** Format: uuid */
+              playerId: string;
+              name: string;
+              seasonId: string | null;
+              number: string | null;
+              position: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/teams/{id}/roster/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/teams/{id}/roster/export */
+    get: {
+      parameters: {
+        query: {
+          format: "lines" | "photomechanic" | "csv";
+          seasonId?: string;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": string;
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/teams/{id}/roster/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import a roster file
+     * @description Saves the file's good lines; places on the roster that the file leaves out stay. 400 with `pick_team` when the file names more than one team and none is picked, `bad_file` when it can't be read.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            format: "lines" | "photomechanic" | "csv";
+            text: string;
+            seasonId?: string | null;
+            /** @description Which team's lines, for a file naming several */
+            team?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Roster places added or changed */
+              saved: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/teams/{id}/roster/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Preview a roster file
+     * @description What the file holds and its problems by line; nothing is saved. More than one entry in `teams` means the import must name the `team` it means.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            format: "lines" | "photomechanic" | "csv";
+            text: string;
+            seasonId?: string | null;
+            /** @description Which team's lines, for a file naming several */
+            team?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              rows: {
+                number: string;
+                name: string;
+                team: string;
+                season: string;
+                line?: number;
+              }[];
+              problems: {
+                line: number;
+                /** @description name_taken: only another team's player has this name (one name is one Player tag); number_taken: another player wears it here */
+                code: string;
+                suggestion?: string | null;
+              }[];
+              /** @description More than one: ask which team the file means */
+              teams: string[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/stats": {
     parameters: {
       query?: never;
@@ -51027,6 +55586,12 @@ export interface paths {
                 smartTagsRejected?: string[];
                 takenAtZoned?: boolean | null;
                 takenAtOffsetMinutes?: number | null;
+                tagSources?: {
+                  tag: string;
+                  source: string;
+                  state: "confirmed" | "suggested" | "rejected";
+                  region: number[] | null;
+                }[];
                 /** Format: date-time */
                 updatedAt: string;
                 photo: {
@@ -51055,6 +55620,98 @@ export interface paths {
                 /** Format: date-time */
                 since: string;
                 /** Format: uuid */
+                after: string;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sync/event-teams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/event-teams */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                tripId: string;
+                /** Format: uuid */
+                teamId: string;
+                side: ("home" | "away") | null;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
                 after: string;
               } | null;
             };
@@ -51563,6 +56220,96 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sync/players": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/players */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sync/preferences": {
     parameters: {
       query?: never;
@@ -51787,6 +56534,12 @@ export interface paths {
               smartTagsRejected?: string[];
               takenAtZoned?: boolean | null;
               takenAtOffsetMinutes?: number | null;
+              tagSources?: {
+                tag: string;
+                source: string;
+                state: "confirmed" | "suggested" | "rejected";
+                region: number[] | null;
+              }[];
               baseUpdatedAt: string | null;
             }[];
             albums?: {
@@ -51842,6 +56595,61 @@ export interface paths {
               origin?: "map" | "photo" | "inaturalist";
               baseUpdatedAt: string | null;
             }[];
+            seasons?: {
+              /** Format: uuid */
+              id: string;
+              sport: string;
+              name: string;
+              startsOn: string | null;
+              endsOn: string | null;
+              baseUpdatedAt: string | null;
+            }[];
+            teams?: {
+              /** Format: uuid */
+              id: string;
+              sport: string;
+              name: string;
+              shortName: string | null;
+              baseUpdatedAt: string | null;
+            }[];
+            players?: {
+              /** Format: uuid */
+              id: string;
+              name: string;
+              baseUpdatedAt: string | null;
+            }[];
+            sportsEvents?: {
+              /** Format: uuid */
+              id: string;
+              sport: string;
+              seasonId: string | null;
+              startsAt: string | null;
+              endsAt: string | null;
+              venue: string | null;
+              lat: number | null;
+              lon: number | null;
+              score: string | null;
+              baseUpdatedAt: string | null;
+            }[];
+            roster?: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              teamId: string;
+              /** Format: uuid */
+              playerId: string;
+              seasonId: string | null;
+              number: string | null;
+              position: string | null;
+              baseUpdatedAt: string | null;
+            }[];
+            eventTeams?: {
+              /** Format: uuid */
+              tripId: string;
+              /** Format: uuid */
+              teamId: string;
+              side: ("home" | "away") | null;
+            }[];
             albumCaptures?: {
               /** Format: uuid */
               albumId: string;
@@ -51896,6 +56704,37 @@ export interface paths {
                 /** Format: uuid */
                 id: string;
                 baseUpdatedAt: string | null;
+              }[];
+              seasons?: {
+                /** Format: uuid */
+                id: string;
+                baseUpdatedAt: string | null;
+              }[];
+              teams?: {
+                /** Format: uuid */
+                id: string;
+                baseUpdatedAt: string | null;
+              }[];
+              players?: {
+                /** Format: uuid */
+                id: string;
+                baseUpdatedAt: string | null;
+              }[];
+              sportsEvents?: {
+                /** Format: uuid */
+                id: string;
+                baseUpdatedAt: string | null;
+              }[];
+              roster?: {
+                /** Format: uuid */
+                id: string;
+                baseUpdatedAt: string | null;
+              }[];
+              eventTeams?: {
+                /** Format: uuid */
+                tripId: string;
+                /** Format: uuid */
+                teamId: string;
               }[];
               albumCaptures?: {
                 /** Format: uuid */
@@ -51993,6 +56832,12 @@ export interface paths {
                       smartTagsRejected?: string[];
                       takenAtZoned?: boolean | null;
                       takenAtOffsetMinutes?: number | null;
+                      tagSources?: {
+                        tag: string;
+                        source: string;
+                        state: "confirmed" | "suggested" | "rejected";
+                        region: number[] | null;
+                      }[];
                       /** Format: date-time */
                       updatedAt: string;
                       photo: {
@@ -52107,6 +56952,59 @@ export interface paths {
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
                           )
                         | null;
                     }
@@ -52180,6 +57078,59 @@ export interface paths {
                                 localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
                                 notes?: string | null;
                                 origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -52259,6 +57210,704 @@ export interface paths {
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                          )
+                        | null;
+                    }
+                )[];
+                seasons?: (
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "updated";
+                      /** Format: date-time */
+                      updatedAt: string;
+                    }
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "conflict";
+                      current:
+                        | (
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                coverPhotoId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                rules: unknown | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                sourceFolder: string;
+                                destinationFolder: string;
+                                coverCaptureId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                startDate: string | null;
+                                endDate: string | null;
+                                regionId: string | null;
+                                activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
+                                followsLayout?: boolean;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                lat: number;
+                                lon: number;
+                                regionId: string | null;
+                                geoprivacy: "open" | "obscured" | "private";
+                                radiusM?: number;
+                                locality?: string | null;
+                                localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
+                                notes?: string | null;
+                                origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                          )
+                        | null;
+                    }
+                )[];
+                teams?: (
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "updated";
+                      /** Format: date-time */
+                      updatedAt: string;
+                    }
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "conflict";
+                      current:
+                        | (
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                coverPhotoId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                rules: unknown | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                sourceFolder: string;
+                                destinationFolder: string;
+                                coverCaptureId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                startDate: string | null;
+                                endDate: string | null;
+                                regionId: string | null;
+                                activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
+                                followsLayout?: boolean;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                lat: number;
+                                lon: number;
+                                regionId: string | null;
+                                geoprivacy: "open" | "obscured" | "private";
+                                radiusM?: number;
+                                locality?: string | null;
+                                localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
+                                notes?: string | null;
+                                origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                          )
+                        | null;
+                    }
+                )[];
+                players?: (
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "updated";
+                      /** Format: date-time */
+                      updatedAt: string;
+                    }
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "conflict";
+                      current:
+                        | (
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                coverPhotoId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                rules: unknown | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                sourceFolder: string;
+                                destinationFolder: string;
+                                coverCaptureId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                startDate: string | null;
+                                endDate: string | null;
+                                regionId: string | null;
+                                activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
+                                followsLayout?: boolean;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                lat: number;
+                                lon: number;
+                                regionId: string | null;
+                                geoprivacy: "open" | "obscured" | "private";
+                                radiusM?: number;
+                                locality?: string | null;
+                                localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
+                                notes?: string | null;
+                                origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                          )
+                        | null;
+                    }
+                )[];
+                sportsEvents?: (
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "updated";
+                      /** Format: date-time */
+                      updatedAt: string;
+                    }
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "conflict";
+                      current:
+                        | (
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                coverPhotoId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                rules: unknown | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                sourceFolder: string;
+                                destinationFolder: string;
+                                coverCaptureId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                startDate: string | null;
+                                endDate: string | null;
+                                regionId: string | null;
+                                activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
+                                followsLayout?: boolean;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                lat: number;
+                                lon: number;
+                                regionId: string | null;
+                                geoprivacy: "open" | "obscured" | "private";
+                                radiusM?: number;
+                                locality?: string | null;
+                                localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
+                                notes?: string | null;
+                                origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                          )
+                        | null;
+                    }
+                )[];
+                roster?: (
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "updated";
+                      /** Format: date-time */
+                      updatedAt: string;
+                    }
+                  | {
+                      /** Format: uuid */
+                      id: string;
+                      /** @constant */
+                      status: "conflict";
+                      current:
+                        | (
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                coverPhotoId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                rules: unknown | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                description: string | null;
+                                sourceFolder: string;
+                                destinationFolder: string;
+                                coverCaptureId: string | null;
+                                coverCropX: number | null;
+                                coverCropY: number | null;
+                                coverCropSize: number | null;
+                                coverLayout: "single" | "quad";
+                                quadPhotoIds: (string | null)[] | null;
+                                quadCrops: unknown[] | null;
+                                startDate: string | null;
+                                endDate: string | null;
+                                regionId: string | null;
+                                activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
+                                followsLayout?: boolean;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                lat: number;
+                                lon: number;
+                                regionId: string | null;
+                                geoprivacy: "open" | "obscured" | "private";
+                                radiusM?: number;
+                                locality?: string | null;
+                                localitySource?: ("gazetteer" | "region" | "inaturalist" | "user") | null;
+                                notes?: string | null;
+                                origin?: "map" | "photo" | "inaturalist";
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                startsOn: string | null;
+                                endsOn: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                name: string;
+                                shortName: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                sport: string;
+                                seasonId: string | null;
+                                startsAt: string | null;
+                                endsAt: string | null;
+                                venue: string | null;
+                                lat: number | null;
+                                lon: number | null;
+                                score: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
+                            | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teamId: string;
+                                /** Format: uuid */
+                                playerId: string;
+                                seasonId: string | null;
+                                number: string | null;
+                                position: string | null;
+                                /** Format: date-time */
+                                updatedAt: string;
+                              }
                           )
                         | null;
                     }
@@ -52267,7 +57916,7 @@ export interface paths {
                   applied: number;
                   skipped: number;
                 };
-                /** @description Albums, trips, saved spots and membership rows removed */
+                /** @description Albums, trips, saved spots, Sports rows and membership rows removed */
                 deleted: number;
               };
             };
@@ -52544,6 +58193,102 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sync/roster": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/roster */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                teamId: string;
+                /** Format: uuid */
+                playerId: string;
+                seasonId: string | null;
+                number: string | null;
+                position: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sync/saved-spots": {
     parameters: {
       query?: never;
@@ -52690,6 +58435,99 @@ export interface paths {
               })[];
             } & {
               [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sync/seasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/seasons */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                name: string;
+                startsOn: string | null;
+                endsOn: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
             };
           };
         };
@@ -52980,6 +58818,103 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sync/sports-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/sports-events */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                seasonId: string | null;
+                startsAt: string | null;
+                endsAt: string | null;
+                venue: string | null;
+                lat: number | null;
+                lon: number | null;
+                score: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sync/status": {
     parameters: {
       query?: never;
@@ -53021,6 +58956,8 @@ export interface paths {
                 /** @description Trips and deletions */
                 trips: number;
               };
+              /** @description Sports changes (events, teams, players, rosters) waiting for the server to be updated to take them */
+              heldForSports: number;
               /** @description Photos outside Wildlife the last push held back: the server must be updated to take them */
               heldForModes: number;
               derivative: "thumb" | "medium";
@@ -53087,6 +59024,98 @@ export interface paths {
           };
         };
         /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sync/teams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/teams */
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+          after?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: {
+                /** Format: uuid */
+                id: string;
+                sport: string;
+                name: string;
+                shortName: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+              purged: {
+                ref: string;
+                /** Format: date-time */
+                deletedAt: string;
+              }[];
+              last: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+              next: {
+                /** Format: date-time */
+                since: string;
+                after: string;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
         401: {
           headers: {
             [name: string]: unknown;
@@ -56612,7 +62641,7 @@ export interface paths {
     put?: never;
     /**
      * Trips a batch of photos about to be imported may belong to
-     * @description Body: `{ groups }`, one entry per day's photos: `key`, their capture `times`, their GPS `points` and the `regionIds` they fall in. Returns the trips each group clearly fits, by date and place; nothing is changed.
+     * @description Body: `{ groups }`, one entry per day's photos: `key`, their capture `times`, their GPS `points` and the `regionIds` they fall in. Returns the trips each group clearly fits, by date and place; nothing is changed. With `mode: "sports"`, `photos` (each `key`, `takenAt`, optional `lat` and `lon`) and an optional `clockOffsetMinutes`, the answer also has `events`, the Sports events photos fit by time and venue, and `newEvents`, the rest split at long gaps or a move of over 2 km, with sport, venue and teams from the last event at that place.
      */
     post: {
       parameters: {
@@ -56633,6 +62662,18 @@ export interface paths {
               }[];
               regionIds: string[];
             }[];
+            /** @enum {unknown} */
+            mode?: "wildlife" | "vehicles" | "general" | "sports";
+            /** @description With mode sports: the photos with no event yet, one by one */
+            photos?: {
+              key: string;
+              /** Format: date-time */
+              takenAt: string;
+              lat?: number;
+              lon?: number;
+            }[];
+            /** @description The camera clock fix, added to the photos' times before they're grouped */
+            clockOffsetMinutes?: number;
           };
         };
       };
@@ -56655,6 +62696,38 @@ export interface paths {
                   from: string;
                   /** Format: date-time */
                   to: string;
+                } & {
+                  [key: string]: unknown;
+                })[];
+              } & {
+                [key: string]: unknown;
+              })[];
+              /** @description With mode sports: existing events photos clearly fit */
+              events?: ({
+                /** Format: uuid */
+                id: string;
+                name: string;
+                photoKeys: string[];
+              } & {
+                [key: string]: unknown;
+              })[];
+              /** @description With mode sports: the other photos split into events, oldest first; times have the clock fix */
+              newEvents?: ({
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                count: number;
+                photoKeys: string[];
+                venue: string | null;
+                lat: number | null;
+                lon: number | null;
+                sport: string | null;
+                teams: ({
+                  /** Format: uuid */
+                  teamId: string;
+                  side: string | null;
+                  name: string;
                 } & {
                   [key: string]: unknown;
                 })[];
@@ -57111,6 +63184,8 @@ export interface paths {
             rawUploadId?: string;
             /** @description Instead of `file`: the `stagedId` from POST /uploads/inspect */
             stagedId?: string;
+            /** @description Optional facet tags as a JSON list, as in POST /imports/v1/tags (needs an API key). Also applied to a duplicate you already have */
+            tags?: string;
             /** @description With `stagedId`: the original file name (optional with `uploadId`, which knows its own) */
             fileName?: string;
             /** @description With `stagedId`: the file's MIME type, e.g. image/jpeg (optional with `uploadId`) */
@@ -59252,6 +65327,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/userdata/v1/modes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The modes the user has on
+     * @description `modes` lists the modes that are on (`wildlife`, `vehicles`, `general`, `sports`). Wildlife alone is Lifer's own setup.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              modes: ("wildlife" | "vehicles" | "general" | "sports")[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/userdata/v1/name-display": {
     parameters: {
       query?: never;
@@ -59526,6 +65669,101 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/userdata/v1/photos/keywords": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tag your photos, or put them in an event, by file path
+     * @description Body `{ photos: [{ path, takenAt? }], tag }` or `{ photos, event: { id } }` (an existing event) or `{ photos, event: { name } }` (a new one; an event of that name is reused). Photos are matched by path, else by file name and capture time. An event replaces a photo's trip or event; files stay where they are. Photos Lifer doesn't hold are counted in `notHeld`, never imported. `changeId` names the change in Settings > Connected apps, where the user can undo it; null when nothing changed.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            photos: {
+              /** @description The file's path */
+              path: string;
+              /** @description Capture time on the camera's clock, for a file that moved */
+              takenAt?: string;
+            }[];
+            /** @description A tag; `Team|Lions` for a facet tag */
+            tag?: string;
+            event?:
+              | {
+                  /** Format: uuid */
+                  id: string;
+                }
+              | {
+                  /** @description A new event */
+                  name: string;
+                };
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+              changeId: string | null;
+              /** @description Photos that took the tag or event */
+              changed: number;
+              /** @description Paths that match no photo Lifer holds */
+              notHeld: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -60130,6 +66368,782 @@ export interface paths {
           };
         };
         /** @description Missing key, or the key lacks the userdata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/userdata/v1/vocabulary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your events and photo tags, for tagging in other apps
+     * @description `kind=event` lists your events as `{ id, name, year }`, by name. `kind=tag` lists the distinct tags on your photos as `{ facet, value }`, by tag: a facet tag such as `Team|Lions` comes as facet `Team` and value `Lions`, a plain tag with facet null. A `Player` tag also has `number`, the shirt number on the latest season's roster that gives one. Only photos in modes that are on count; an event whose photos are all in a mode that's off is left out. Page with `cursor` until `nextCursor` is null.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description `event` for events, `tag` for photo tags */
+          kind: "event" | "tag";
+          /** @description `nextCursor` from the previous page */
+          cursor?: string;
+          /** @description Page size, 1-500 (default 100) */
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              items: (
+                | {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    year: number | null;
+                  }
+                | {
+                    facet: string | null;
+                    value: string;
+                    /** @description A `Player` tag's shirt number, from the latest season's roster that has one */
+                    number?: string;
+                  }
+              )[];
+              nextCursor: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /vehicles/catalog */
+    get: {
+      parameters: {
+        query: {
+          q: string;
+          kind?: "car" | "aircraft" | "boat" | "train";
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              entries: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @enum {unknown} */
+                kind: "car" | "aircraft" | "boat" | "train";
+                level: string;
+                /** @description The user's own entry */
+                own: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Add your own vehicle
+     * @description A make, model or one-off under `parentId`, or on its own. Adding a name that's already yours returns that entry.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @enum {unknown} */
+            kind: "car" | "aircraft" | "boat" | "train";
+            name: string;
+            /** Format: uuid */
+            parentId?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              name: string;
+              /** @enum {unknown} */
+              kind: "car" | "aircraft" | "boat" | "train";
+              level: string;
+              /** @description The user's own entry */
+              own: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/find": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /vehicles/find */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              scan: {
+                running: boolean;
+                processed: number;
+                total: number;
+                scannedAt: string | null;
+                error: string | null;
+              };
+              /** @description General photos that look like vehicles */
+              total: number;
+              /** @description The likeliest first, at most 5000 */
+              items: {
+                /** Format: uuid */
+                captureId: string;
+                photoId: string | null;
+                width: number | null;
+                height: number | null;
+                kind: ("image" | "video" | "audio") | null;
+                takenAt: string | null;
+                /** @enum {unknown} */
+                vehicleKind: "car" | "aircraft" | "boat" | "train";
+              }[];
+              setAside: {
+                /** @description Set-aside photos the wildlife check called a vehicle */
+                total: number;
+                /** @description At most 500, for Add as Vehicle photos */
+                ids: string[];
+              };
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** POST /vehicles/find */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/find/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /vehicles/find/cancel */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/find/dismiss": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /vehicles/find/dismiss */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            captureIds: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /vehicles/groups */
+    get: {
+      parameters: {
+        query: {
+          /** @description kind, make, model, variant, year, trip or facet:<name> */
+          by: string;
+          q?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Vehicle photos the search finds */
+              total: number;
+              /** @description Every facet name on the user's vehicle photos */
+              facets: string[];
+              groups: {
+                /** @description 'none' for photos with no value on the axis */
+                value: string;
+                label: string;
+                count: number;
+                photoId: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/photos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /vehicles/photos */
+    get: {
+      parameters: {
+        query?: {
+          q?: string;
+          /** @description kind, make, model, variant, year, trip or facet:<name> */
+          by?: string;
+          value?: string;
+          /** @description kind, make, model, variant, year, trip or facet:<name> */
+          then?: string;
+          offset?: number;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              total: number;
+              items: {
+                /** Format: uuid */
+                captureId: string;
+                photoId: string | null;
+                width: number | null;
+                height: number | null;
+                kind: ("image" | "video" | "audio") | null;
+                durationSeconds: string | null;
+                qualityRating: number | null;
+                takenAt: string | null;
+                /** @description Facets are 'Name|value' */
+                tags: string[];
+                subjects: {
+                  /** Format: uuid */
+                  subjectId: string;
+                  /** @description How people say it: make or maker with the model */
+                  name: string;
+                  /** @enum {unknown} */
+                  kind: "car" | "aircraft" | "boat" | "train";
+                  /** @enum {unknown} */
+                  state: "suggested" | "confirmed";
+                  /** @enum {unknown} */
+                  source: "folder" | "keyword" | "picture" | "user" | "app";
+                  confidence: number | null;
+                }[];
+                /** @description Its value on the `then` axis */
+                groupValue?: string;
+                groupLabel?: string;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/vehicles/photos/subject": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm, reject or undo a vehicle on photos
+     * @description Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            captureIds: string[];
+            /** Format: uuid */
+            subjectId: string;
+            /**
+             * @description reset is Undo: a suggestion again, or gone if the user added it
+             * @enum {unknown}
+             */
+            action: "confirm" | "reject" | "reset";
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              updated: number;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
         401: {
           headers: {
             [name: string]: unknown;
