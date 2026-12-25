@@ -153,7 +153,7 @@ describe("API documentation", () => {
   it("pins the facet tag route and fields", () => {
     const body = (p: string) => doc.paths[p].post.requestBody!.content["application/json"].schema as never;
     expect(propertiesOf(body("/imports/v1/tags"))).toEqual(["photos"]);
-    expect(propertiesOf(body("/imports/v1/folders"))).toEqual(["path", "mode", "domain", "tags"]);
+    expect(propertiesOf(body("/imports/v1/folders"))).toEqual(["path", "mode", "domain", "domains", "tags"]);
     expect(requiredOf(body("/imports/v1/folders"))).toEqual(["path", "mode"]);
     const tag = routeFor("POST", "/imports/v1/tags")!.schema!.body as {
       properties: { photos: { items: { anyOf: { properties: { tags: { items: unknown } } }[] } } };
