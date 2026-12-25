@@ -14,6 +14,7 @@ vi.mock("./SetupImportTray", () => ({ default: none }));
 vi.mock("./UploadQueueBanner", () => ({ default: none }));
 vi.mock("./EbirdImportTray", () => ({ default: none }));
 vi.mock("./ApplePhotosTray", () => ({ default: none }));
+vi.mock("./ScheduleImportTray", () => ({ default: none }));
 
 const { default: StatusTray, StatusTrayDock } = await import("./StatusTray");
 
