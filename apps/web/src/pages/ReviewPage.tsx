@@ -16,6 +16,7 @@ import { useLightbox } from "../components/Lightbox";
 import { photoSlide } from "../lib/photoSlide";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
 import { useToast } from "../hooks/useToast";
 import { holdReviewCount, refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
@@ -79,6 +80,8 @@ export default function ReviewPage() {
   const modes = useModes();
   const lightroomCatalog = useLightroomCatalog();
   const wildlife = modes.includes("wildlife");
+  // All has no Collection page: its empty state leads to the Library.
+  const allView = useViewMode().view === "all";
   const [wildQueue, setQueue] = useState<Queue | null>(null);
   const queue = wildlife ? wildQueue : NO_SIGHTINGS;
   const [files, setFiles] = useState<SetAsideList | null>(null);
@@ -630,7 +633,7 @@ export default function ReviewPage() {
                     : undefined
               }
               action={
-                wildlife
+                wildlife && !allView
                   ? { label: t("review.toCollection"), onClick: () => navigate("/") }
                   : { label: t("review.toLibrary"), onClick: () => navigate("/gallery") }
               }

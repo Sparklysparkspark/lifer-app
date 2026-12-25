@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,8 @@ vi.mock("../components/importReview/ImportCompareView", () => ({
 }));
 let modes = ["wildlife"];
 vi.mock("../hooks/useModes", () => ({ useModes: () => modes }));
+let view = "wildlife";
+vi.mock("../hooks/useViewMode", () => ({ useViewMode: () => ({ view }) }));
 const openViewer = vi.fn();
 vi.mock("../components/Lightbox", () => ({ useLightbox: () => ({ open: openViewer, node: null }) }));
 
@@ -98,6 +100,7 @@ let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
 beforeEach(() => {
   vi.clearAllMocks();
   modes = ["wildlife"];
+  view = "wildlife";
   filesReply = noFiles;
   foldersReply = { folders: [], ignored: [] };
   encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
@@ -600,5 +603,18 @@ describe("ReviewPage", () => {
     expect(post).not.toHaveBeenCalled();
     act(() => void window.dispatchEvent(new Event("pagehide")));
     expect(post).toHaveBeenCalledWith("/identifications/confirm", { captureIds: ["cap-a"] }, { keepalive: true });
+  });
+});
+
+describe("ReviewPage with nothing to review", () => {
+  it("leads to the Collection in Wildlife, and to the Library in Beaver's All view, which has no Collection", async () => {
+    encounters = [];
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Go to Collection" })).toBeTruthy();
+    cleanup();
+    modes = ["wildlife", "general"];
+    view = "all";
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Go to Library" })).toBeTruthy();
   });
 });
