@@ -266,6 +266,33 @@ describe.skipIf(!url)("facet tags from connected apps", () => {
     expect(missing.json().results[0]).toMatchObject({ captureId: null, status: "not_in_lifer" });
   }, 60_000);
 
+  it("keeps one app-owned tag when the file carries the same facet keyword, and the app can still clear it", async () => {
+    const id = await newPhoto();
+    await send([{ captureId: id, tags: [team("Lions")] }]);
+    const { pool } = await import("@lifer/core/db.js");
+    const ref = (await pool.query(`SELECT ref FROM originals WHERE capture_id = $1 AND kind = 'jpeg'`, [id])).rows[0]
+      .ref as string;
+    const { exiftool } = await import("exiftool-vendored");
+    const { extractLiferTags, readExifTags } = await import("../uploads/exif.js");
+    // Preen writes the same tag into the file in its shape: the value flat, the tag as a top-level hierarchy.
+    await exiftool.write(
+      ref,
+      { "XMP-dc:Subject+": ["Lions"], "XMP-lr:HierarchicalSubject+": ["Team|Lions"] } as never,
+      { writeArgs: ["-overwrite_original"] },
+    );
+    const read = async () => (await readExifTags(ref)) as unknown as Record<string, unknown>;
+    expect(extractLiferTags(await read())).toEqual(["Team|Lions"]);
+    expect(await tagsOf(id)).toEqual(["Team|Lions"]);
+    expect((await rowsOf(id)).map((r) => [r.tag, r.source])).toEqual([["Team|Lions", "app:com.example.cull"]]);
+
+    await send([{ captureId: id, tags: [] }]);
+    expect(await tagsOf(id)).toEqual([]);
+    expect(await rowsOf(id)).toEqual([]);
+    const file = await read();
+    expect(file.HierarchicalSubject ?? []).not.toContain("Team|Lions");
+    expect(file.Subject ?? []).not.toContain("Lions");
+  }, 60_000);
+
   it("moves the photo's updated_at when only a suggestion changes", async () => {
     const id = await newPhoto();
     await db.query(`UPDATE captures_all SET updated_at = now() - interval '1 day' WHERE id = $1`, [id]);

@@ -9,6 +9,7 @@ import { ExifTool } from "exiftool-vendored";
 import sharp from "sharp";
 import {
   appearanceFromKeywords,
+  parseFacetTag,
   TAXON_CLASS_LABEL,
   type Appearance,
   type TaxonClass,
@@ -719,9 +720,11 @@ const SPECIES_ROOT = "Species";
 // Each photo tag is written twice: as a plain keyword, which every tool shows, and under this
 // hierarchy root, which records that the keyword is Lifer's, so removing the tag in Lifer removes
 // it from the file and never a keyword another tool added. "|" is the hierarchy separator, so a
-// tag's own "|" is written as "/" there.
+// tag's own "|" is written as "/" there. A facet tag (`Team|Lions`) is written as Preen writes it:
+// its value as the plain keyword and the tag itself as a top-level hierarchy.
 const TAGS_ROOT = "Lifer Tags";
-const tagMarker = (tag: string) => `${TAGS_ROOT}|${tag.replaceAll("|", "/")}`;
+const tagMarker = (tag: string) => (parseFacetTag(tag) ? tag : `${TAGS_ROOT}|${tag.replaceAll("|", "/")}`);
+const tagKeyword = (tag: string) => parseFacetTag(tag)?.value ?? tag;
 
 // One write at a time per file, in request order, so the upload's background write can't
 // overwrite a later species change or rating.
@@ -847,7 +850,9 @@ async function planLiferWrite(target: string, data: LiferTags, mode: "embedded" 
   } else if (extras) written.keywords = extras.own;
   const flat = extras && extras !== "edited" ? kept.flat.filter((k) => !extras.drop.includes(k)) : kept.flat;
   const photoTags = data.tags ?? kept.liferTags;
-  const subject = [...new Set([...flat, ...ours, ...(extras && extras !== "edited" ? extras.add : []), ...photoTags])];
+  const subject = [
+    ...new Set([...flat, ...ours, ...(extras && extras !== "edited" ? extras.add : []), ...photoTags.map(tagKeyword)]),
+  ];
   const hierarchical = [...new Set([...kept.hierarchical, ...ourHierarchies, ...photoTags.map(tagMarker)])];
   tags["XMP-dc:Subject"] = subject;
   tags["XMP-lr:HierarchicalSubject"] = hierarchical;
@@ -1053,15 +1058,14 @@ async function looksLikeLifersTitle(title: string): Promise<boolean> {
   return res.rows.length === parts.length;
 }
 
-/** The photo tags Lifer wrote into a file (its "Lifer Tags|..." keywords), so a reimport brings
- *  them back with the photo. */
+/** The photo tags in a file (Lifer's "Lifer Tags|..." keywords and top-level facet keywords like
+ *  "Team|Lions"), so a reimport brings them back with the photo. */
 export function extractLiferTags(tags: ExifTags | Record<string, unknown>): string[] {
   const raw = (tags as Record<string, unknown>).HierarchicalSubject;
   const list = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? [raw] : [];
   const prefix = `${TAGS_ROOT}|`;
-  return [...new Set(list.filter((h) => h.startsWith(prefix)).map((h) => h.slice(prefix.length).trim()))].filter(
-    Boolean,
-  );
+  const found = list.map((h) => (h.startsWith(prefix) ? h.slice(prefix.length).trim() : parseFacetTag(h) ? h : ""));
+  return [...new Set(found)].filter(Boolean);
 }
 
 /** The place name in a file (IPTC Sublocation), so a reimport brings it back with the photo. */
@@ -1142,10 +1146,14 @@ async function keywordsToKeep(target: string): Promise<KeptMetadata> {
   const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : []);
   const allHierarchical = list(raw.HierarchicalSubject);
   const markers = new Set(allHierarchical.filter((h) => h.startsWith(`${TAGS_ROOT}|`)));
-  const isLiferTag = (k: string) => markers.has(tagMarker(k));
+  const isLiferTag = (k: string) => markers.has(`${TAGS_ROOT}|${k.replaceAll("|", "/")}`);
+  // Facet keywords are photo tags too, whichever app wrote them; their plain keyword is the value.
+  const facets = allHierarchical.filter((h) => parseFacetTag(h));
+  for (const h of facets) markers.add(h);
+  const facetValues = new Set(facets.map(tagKeyword));
   const allFlat = [...new Set([...list(raw.Subject), ...list(raw.Keywords)])].filter((k) => k !== COVER_KEYWORD);
-  const liferTags = allFlat.filter(isLiferTag);
-  const flat = allFlat.filter((k) => !isLiferTag(k));
+  const liferTags = [...allFlat.filter(isLiferTag), ...facets];
+  const flat = allFlat.filter((k) => !isLiferTag(k) && !facetValues.has(k));
   const hierarchical = allHierarchical.filter(
     (h) => !h.startsWith(`${SPECIES_ROOT}|`) && !h.startsWith(`${SPECIES_ROOT}/`) && !markers.has(h),
   );

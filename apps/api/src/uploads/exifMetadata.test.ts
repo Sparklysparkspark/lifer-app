@@ -319,3 +319,69 @@ describe("extractKeywords", () => {
     expect((await extractKeywords("unused", tags as never)).sort()).toEqual(["Mallard", "Osprey"]);
   });
 });
+
+describe("facet tags in Preen's shape", () => {
+  // A sidecar as Preen writes it (xmpPacket): each facet's value as a plain keyword, `Facet|Value` as a
+  // top-level hierarchy, and a confirmed player as an MWG face region.
+  const BOM = "\uFEFF";
+  const preenSidecar = `<?xpacket begin="${BOM}" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+   xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:lr="http://ns.adobe.com/lightroom/1.0/"
+   xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/"
+   xmlns:stArea="http://ns.adobe.com/xmp/sType/Area#"
+   xmlns:stDim="http://ns.adobe.com/xap/1.0/sType/Dimensions#"
+   xmp:Rating="4">
+   <dc:subject><rdf:Bag><rdf:li>Riverside Owls</rdf:li><rdf:li>Pat Ito</rdf:li><rdf:li>harbour</rdf:li></rdf:Bag></dc:subject>
+   <lr:hierarchicalSubject><rdf:Bag><rdf:li>Team|Riverside Owls</rdf:li><rdf:li>Player|Pat Ito</rdf:li><rdf:li>Places|harbour</rdf:li></rdf:Bag></lr:hierarchicalSubject>
+   <mwg-rs:Regions rdf:parseType="Resource"><mwg-rs:AppliedToDimensions stDim:w="6000" stDim:h="4000" stDim:unit="pixel"/><mwg-rs:RegionList><rdf:Bag><rdf:li rdf:parseType="Resource"><mwg-rs:Area stArea:x="0.5" stArea:y="0.4" stArea:w="0.1" stArea:h="0.2" stArea:unit="normalized"/><mwg-rs:Name>Pat Ito</mwg-rs:Name><mwg-rs:Type>Face</mwg-rs:Type></rdf:li></rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>
+`;
+
+  it("reads Preen's facet keywords as tags and writes them back in the same shape", async () => {
+    const { extractLiferTags } = await import("./exif.js");
+    const raw = path.join(dir, "match.CR2");
+    const sidecar = path.join(dir, "match.xmp");
+    writeFileSync(raw, "not really a raw");
+    writeFileSync(sidecar, preenSidecar);
+    const read = async () => (await readExifTags(sidecar)) as unknown as Record<string, unknown>;
+
+    expect(extractLiferTags(await read())).toEqual(["Team|Riverside Owls", "Player|Pat Ito"]);
+
+    await writeCaptureMetadata(raw, { ...data, tags: ["Team|Riverside Owls", "Player|Pat Ito", "dawn"] });
+    let tags = await read();
+    expect(tags.Subject).toEqual([
+      "harbour",
+      "Bald Eagle",
+      "Haliaeetus leucocephalus",
+      "Riverside Owls",
+      "Pat Ito",
+      "dawn",
+    ]);
+    expect(tags.HierarchicalSubject).toEqual([
+      "Places|harbour",
+      "Species|Birds|Accipitridae|Bald Eagle",
+      "Team|Riverside Owls",
+      "Player|Pat Ito",
+      "Lifer Tags|dawn",
+    ]);
+    expect(extractLiferTags(tags)).toEqual(["Team|Riverside Owls", "Player|Pat Ito", "dawn"]);
+    expect(JSON.stringify(tags.RegionInfo)).toContain("Pat Ito");
+
+    // Removing a facet tag in Lifer removes its hierarchy and its plain keyword; others stay.
+    await writeCaptureMetadata(raw, { ...data, tags: ["Player|Pat Ito"] });
+    tags = await read();
+    expect(tags.Subject).toEqual(["harbour", "Bald Eagle", "Haliaeetus leucocephalus", "Pat Ito"]);
+    expect(tags.HierarchicalSubject).toEqual([
+      "Places|harbour",
+      "Species|Birds|Accipitridae|Bald Eagle",
+      "Player|Pat Ito",
+    ]);
+  });
+});
