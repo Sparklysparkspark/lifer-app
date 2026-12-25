@@ -12,6 +12,7 @@ import {
   REORGANIZE_IDLE_COUNTS,
   reorganizePreview,
   runReorganize,
+  type ReorganizePreviewMove,
   type ReorganizeCounts,
   type ReorganizeResult,
 } from "../uploads/reorganizeOriginals.js";
@@ -23,7 +24,7 @@ import {
   catalogLoadProgress,
 } from "../species/catalogSeedUpdate.js";
 import { isWithheldPhotoFetchEnabled, setWithheldPhotoFetchEnabled } from "../species/withheldPhotos.js";
-import { createJob, runningJobsProgress } from "../lib/job.js";
+import { createJob, runningJobsProgress, type Job } from "../lib/job.js";
 import { desktopOnly } from "./requireDesktopMode.js";
 import { Flag, Nullable, replies, withSchemas } from "../lib/schema.js";
 import { assetRoutes } from "./assets.js";
@@ -35,7 +36,7 @@ import {
   DetectedFiling,
   FilingRules,
   ReorganizeOutcome,
-  ReorganizePreview,
+  ReorganizePreviewStatus,
   Settings,
   VehicleKind as VehicleKindSchema,
   VehiclePreset as VehiclePresetSchema,
@@ -584,14 +585,42 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // What Reorganize would move, per kind and destination, for its confirmation.
-  app.get(
+  // What Reorganize would move, per kind and destination, for its confirmation. A dry run takes as
+  // long as a run, so it's a job per user with progress and Cancel; its result holds the moves.
+  const previewJobs = new Map<string, Job<{ moves: ReorganizePreviewMove[] }>>();
+  const previewJob = (userId: string) => {
+    let job = previewJobs.get(userId);
+    if (!job) previewJobs.set(userId, (job = createJob(`reorganize-preview-${userId}`)));
+    return job;
+  };
+
+  app.post(
     "/settings/reorganize-originals/preview",
     {
       preValidation: requireAuth,
-      schema: { querystring: Type.Object({ mode: ReorganizeMode }), response: replies(ReorganizePreview) },
+      schema: { querystring: Type.Object({ mode: ReorganizeMode }), response: replies(Started) },
     },
-    async (request) => ({ moves: await reorganizePreview(request.user!.id, request.query.mode) }),
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { mode } = request.query;
+      const started = previewJob(userId).start(async (ctx) => ({ moves: await reorganizePreview(userId, mode, ctx) }), {
+        phase: "checking",
+      });
+      if (!started) return reply.code(409).send({ error: "Already checking what Reorganize would move" });
+      return { started: true };
+    },
+  );
+
+  app.get(
+    "/settings/reorganize-originals/preview/status",
+    { preValidation: requireAuth, schema: { response: replies(ReorganizePreviewStatus) } },
+    async (request) => previewJob(request.user!.id).status,
+  );
+
+  app.post(
+    "/settings/reorganize-originals/preview/cancel",
+    { preValidation: requireAuth, schema: { response: replies(Cancelled) } },
+    async (request) => ({ cancelled: previewJob(request.user!.id).cancel() }),
   );
 
   app.get(

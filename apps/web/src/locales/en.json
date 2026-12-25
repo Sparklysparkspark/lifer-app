@@ -3617,6 +3617,7 @@
       },
       "reorganize": "Reorganize",
       "reorganizing": "Reorganizing…",
+      "reorganizeChecking": "Checking…",
       "reorganizeResult": "Moved {moved, number} of {total, plural, one {# file} other {# files}} ({skipped, number} already in place, {failed, number} failed).",
       "reorganizeFailed": "Couldn't reorganize your photos",
       "folderLayout": {

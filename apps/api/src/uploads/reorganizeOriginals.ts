@@ -10,7 +10,7 @@ import { ORIGINALS_DIR } from "@lifer/core/config.js";
 import { log } from "@lifer/core/lib/log.js";
 import { isWithin } from "@lifer/core/lib/pathContainment.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
-import { createJob, describeError, type JobContext } from "../lib/job.js";
+import { createJob, describeError } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { isSameEntry, moveOriginal } from "../lib/originalsWrite.js";
 import { getUserFileSettings, type UserFileSettings } from "../lib/userFileSettings.js";
@@ -143,8 +143,14 @@ function settingsPerMode(userId: string): (mode: Mode) => Promise<UserFileSettin
 /** `counts` is the job's live status, updated as files are handled. `mode` limits the run to that
  *  mode's files, each filed by its own mode's rules. With `preview`, nothing is written: each file
  *  the run would move or queue is counted there instead, so the preview is the run itself. */
+/** The part of a job runReorganize uses, so a run and its preview can each pass their own job. */
+export interface ReorganizeContext {
+  signal: AbortSignal;
+  update(patch: { phase?: string; total?: number; processed?: number; currentItem?: string | null }): void;
+}
+
 export async function runReorganize(
-  ctx: JobContext<ReorganizeResult, ReorganizeCounts>,
+  ctx: ReorganizeContext,
   userId: string,
   counts: ReorganizeCounts,
   only?: ReorganizeOnly,
@@ -476,8 +482,13 @@ async function reorganizeKindOf(
 }
 
 /** What Reorganize would move, per kind and destination ("2,140 RAWs to External SSD"): a dry
- *  run of runReorganize, so it lists exactly the files a run moves or queues. */
-export async function reorganizePreview(userId: string, mode?: Mode): Promise<ReorganizePreviewMove[]> {
+ *  run of runReorganize, so it lists exactly the files a run moves or queues. As slow as a run, so
+ *  the route runs it as a job; `ctx` carries its progress and Cancel. */
+export async function reorganizePreview(
+  userId: string,
+  mode?: Mode,
+  ctx: ReorganizeContext = { signal: new AbortController().signal, update: () => {} },
+): Promise<ReorganizePreviewMove[]> {
   const labels = new Map(
     (
       await pool.query<{ id: string; label: string }>(
@@ -487,7 +498,6 @@ export async function reorganizePreview(userId: string, mode?: Mode): Promise<Re
     ).rows.map((r) => [r.id, r.label]),
   );
   const out = new Map<string, ReorganizePreviewMove>();
-  const ctx = { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} };
   await runReorganize(ctx, userId, { ...REORGANIZE_IDLE_COUNTS }, undefined, mode, (m) => {
     const to = m.volumeId
       ? (labels.get(m.volumeId) ?? "")

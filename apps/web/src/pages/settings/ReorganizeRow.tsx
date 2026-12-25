@@ -6,11 +6,14 @@ import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useJobPoll } from "../../hooks/useJobPoll";
-import { api } from "../../api/client";
 import { SettingRow } from "./shared";
 
 type ReorganizeStatus = JobStatus<{ moved: number; skipped: number; failed: number; waiting?: number; total: number }>;
+type Move = { kind: keyof typeof COUNTS; to: string | null; count: number; waiting: boolean };
 const BASE = "/settings/reorganize-originals";
+const PREVIEW = `${BASE}/preview`;
+// A finished check is reused for this long when the person comes back to it, unless a run came after.
+const PREVIEW_FRESH_MS = 15 * 60_000;
 const COUNTS = {
   raw: "filing.counts.raw",
   cameraJpeg: "filing.counts.cameraJpeg",
@@ -18,6 +21,12 @@ const COUNTS = {
   video: "filing.counts.video",
   audio: "filing.counts.audio",
 } as const;
+
+/** A finished check's moves while still fresh: recent, and no run since. */
+function freshMoves(p: JobStatus<{ moves: Move[] }> | null, runFinishedAt: number | null): Move[] | null {
+  if (!p?.result || !p.finishedAt || p.finishedAt <= (runFinishedAt ?? 0)) return null;
+  return Date.now() - p.finishedAt < PREVIEW_FRESH_MS ? p.result.moves : null;
+}
 
 /** "Reorganize existing photos": one background job shared by Library and Species and import, so
  *  leaving the page keeps it running and coming back shows its progress. */
@@ -31,7 +40,6 @@ export default function ReorganizeRow({
   const { t } = useTranslation();
   const confirm = useConfirm();
   const [result, setResult] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
   const job = useJobPoll<ReorganizeStatus>(`${BASE}/status`, {
     onFinish: (s) =>
       s.result &&
@@ -46,16 +54,21 @@ export default function ReorganizeRow({
           .join(" "),
       ),
   });
+  // What a run would move, so a big one isn't a surprise. On a big library the check takes as long
+  // as a run, so it's a background job too; a failed check still asks, without the list.
+  const preview = useJobPoll<JobStatus<{ moves: Move[] }>>(`${PREVIEW}/status`, {
+    onFinish: (s) => !s.cancelled && void ask(s.result?.moves ?? []),
+  });
   const running = !!job.status?.running;
+  const checking = !!preview.status?.running;
 
   async function start() {
-    // What a run would move, so a big one isn't a surprise; with nothing to move it still asks.
-    setChecking(true);
-    const moves = await api
-      .get("/settings/reorganize-originals/preview")
-      .then((r) => r.moves ?? [])
-      .catch(() => []);
-    setChecking(false);
+    const moves = freshMoves(preview.status, job.status?.finishedAt ?? null);
+    if (moves) return ask(moves);
+    await preview.start(PREVIEW);
+  }
+
+  async function ask(moves: Move[]) {
     const ok = await confirm({
       title: t("settings.library.reorganizeConfirm.title"),
       message: (
@@ -90,13 +103,21 @@ export default function ReorganizeRow({
       label={t("settings.library.reorganizeLabel")}
       description={description}
       control={
-        !running && (
-          <Button variant="secondary" size="sm" onClick={() => void start()} loading={job.starting || checking}>
+        !running &&
+        !checking && (
+          <Button variant="secondary" size="sm" onClick={() => void start()} loading={job.starting || preview.starting}>
             {t("settings.library.reorganize")}
           </Button>
         )
       }
     >
+      <JobProgress
+        status={preview.status}
+        fallbackLabel={t("settings.library.reorganizeChecking")}
+        onCancel={() => void preview.cancel(`${PREVIEW}/cancel`)}
+        cancelling={preview.cancelling}
+        error={preview.actionError}
+      />
       <JobProgress
         status={job.status}
         fallbackLabel={t("settings.library.reorganizing")}

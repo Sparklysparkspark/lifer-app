@@ -31,7 +31,9 @@ function renderRow() {
 
 describe("ReorganizeRow", () => {
   it("picks up a run already in progress, with Cancel, after coming back to the page", async () => {
-    get.mockResolvedValue(running);
+    get.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/preview/status") ? idleJobStatus() : running),
+    );
     renderRow();
     expect(await screen.findByText("Reorganizing… (3 of 10)")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reorganize" })).toBeNull();
@@ -54,25 +56,50 @@ describe("ReorganizeRow", () => {
     ).toBeTruthy();
   });
 
-  it("lists the moves between drives before asking, and the files that will wait", async () => {
+  it("checks in the background with Cancel, then lists the moves and the files that will wait", async () => {
+    const moves = [
+      { kind: "raw", to: "External SSD", count: 2140, waiting: false },
+      { kind: "video", to: "Backup", count: 1, waiting: true },
+      { kind: "edit", to: null, count: 3, waiting: false },
+    ];
+    let checks = 0;
     get.mockImplementation((url: string) =>
       Promise.resolve(
-        url.endsWith("/preview")
-          ? {
-              moves: [
-                { kind: "raw", to: "External SSD", count: 2140, waiting: false },
-                { kind: "video", to: "Backup", count: 1, waiting: true },
-                { kind: "edit", to: null, count: 3, waiting: false },
-              ],
-            }
+        url.endsWith("/preview/status")
+          ? checks++ === 1
+            ? { ...running, phase: "checking", processed: 5, total: 300000 }
+            : { ...idleJobStatus(), result: checks > 1 ? { moves } : null, finishedAt: checks > 1 ? Date.now() : null }
           : idleJobStatus(),
       ),
     );
     renderRow();
     fireEvent.click(await screen.findByRole("button", { name: "Reorganize" }));
-    const dialog = await screen.findByRole("dialog");
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/settings/reorganize-originals/preview", {}));
+    expect(await screen.findByText("Checking… (5 of 300,000)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
     expect(within(dialog).getByText("2,140 RAWs to External SSD")).toBeTruthy();
     expect(within(dialog).getByText("1 video when Backup is connected")).toBeTruthy();
     expect(within(dialog).getByText("3 edits to Library")).toBeTruthy();
+  });
+
+  it("reuses a check that finished while away, without checking again", async () => {
+    get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith("/preview/status")
+          ? {
+              ...idleJobStatus(),
+              finishedAt: Date.now(),
+              result: { moves: [{ kind: "edit", to: null, count: 3, waiting: false }] },
+            }
+          : idleJobStatus(),
+      ),
+    );
+    renderRow();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/settings/reorganize-originals/preview/status"));
+    fireEvent.click(await screen.findByRole("button", { name: "Reorganize" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("3 edits to Library")).toBeTruthy();
+    expect(post).not.toHaveBeenCalledWith("/settings/reorganize-originals/preview", {});
   });
 });

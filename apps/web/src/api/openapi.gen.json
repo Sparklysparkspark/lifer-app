@@ -46383,8 +46383,8 @@
       }
     },
     "/settings/reorganize-originals/preview": {
-      "get": {
-        "summary": "GET /settings/reorganize-originals/preview",
+      "post": {
+        "summary": "POST /settings/reorganize-originals/preview",
         "tags": ["settings"],
         "parameters": [
           {
@@ -46402,28 +46402,134 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["moves"],
+                  "required": ["started"],
+                  "properties": { "started": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/reorganize-originals/preview/cancel": {
+      "post": {
+        "summary": "POST /settings/reorganize-originals/preview/cancel",
+        "tags": ["settings"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["cancelled"],
+                  "properties": { "cancelled": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/reorganize-originals/preview/status": {
+      "get": {
+        "summary": "GET /settings/reorganize-originals/preview/status",
+        "tags": ["settings"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result"
+                  ],
                   "properties": {
-                    "moves": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": ["kind", "to", "count", "waiting"],
-                        "properties": {
-                          "kind": { "enum": ["edit", "raw", "cameraJpeg", "video", "audio"] },
-                          "to": {
-                            "anyOf": [
-                              { "type": "string", "description": "The drive or folder; null for the library" },
-                              { "type": "null" }
-                            ]
-                          },
-                          "count": { "type": "integer" },
-                          "waiting": {
-                            "type": "boolean",
-                            "description": "That drive isn't connected, so the files wait for it"
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["moves"],
+                          "properties": {
+                            "moves": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["kind", "to", "count", "waiting"],
+                                "properties": {
+                                  "kind": { "enum": ["edit", "raw", "cameraJpeg", "video", "audio"] },
+                                  "to": {
+                                    "anyOf": [
+                                      { "type": "string", "description": "The drive or folder; null for the library" },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "count": { "type": "integer" },
+                                  "waiting": {
+                                    "type": "boolean",
+                                    "description": "That drive isn't connected, so the files wait for it"
+                                  }
+                                }
+                              }
+                            }
                           }
-                        }
-                      }
+                        },
+                        { "type": "null" }
+                      ]
                     }
                   }
                 }

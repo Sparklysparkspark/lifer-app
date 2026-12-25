@@ -199,6 +199,8 @@ export const ReorganizePreview = Type.Object({
   ),
 });
 
+export const ReorganizePreviewStatus = Type.Object(jobStatusFields(ReorganizePreview));
+
 /** The move's outcome, or `started` with ?background=1 (then poll the status route). */
 export const StorageMoveOutcome = Open({
   started: Type.Optional(Type.Boolean()),

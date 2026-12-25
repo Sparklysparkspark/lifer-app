@@ -194,7 +194,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/settings/catalog-update",
   "/api/settings/catalog-update/status",
   "/api/settings/reorganize-originals/status",
-  "/api/settings/reorganize-originals/preview",
+  "/api/settings/reorganize-originals/preview/status",
   "/api/library/import-in-place/status",
   // Also looks for a just-connected drive sooner than the 15 second poll would; the moves it starts
   // are ones the poll starts anyway.
