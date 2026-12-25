@@ -487,6 +487,36 @@ export async function readCatalogTree(file: string): Promise<CatalogTree> {
   }
 }
 
+/** Every keyword with an id, as "A > B" paths, for choosing roots and keywords never read. */
+export async function readCatalogKeywords(file: string): Promise<{ uuid: string; path: string }[]> {
+  const { db, cleanup } = await openReadOnly(file);
+  try {
+    const keywords = new Map<number, { name: string; parent: number | null; uuid: string | null }>();
+    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null; uuid: string | null }>(
+      db,
+      `SELECT id_local AS id, name, parent, ${columnOr(db, "AgLibraryKeyword", "id_global")} AS uuid FROM AgLibraryKeyword`,
+    ))
+      if (k.name) keywords.set(k.id, { name: k.name, parent: k.parent, uuid: k.uuid });
+    const out: { uuid: string; path: string }[] = [];
+    for (const k of keywords.values()) {
+      if (!k.uuid) continue;
+      const names = [k.name];
+      // A depth cap guards a damaged loop.
+      for (
+        let p = k.parent ? keywords.get(k.parent) : undefined, d = 0;
+        p && d < 20;
+        p = p.parent ? keywords.get(p.parent) : undefined, d++
+      )
+        names.unshift(p.name);
+      out.push({ uuid: k.uuid, path: names.join(" > ") });
+    }
+    return out.sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: "base", numeric: true }));
+  } finally {
+    db.close();
+    await cleanup();
+  }
+}
+
 /** Every collection id a chosen collection or set stands for. */
 function chosenCollections(collections: Map<number, Collection>, chosen: number[]): Set<number> {
   const children = new Map<number, number[]>();

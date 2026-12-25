@@ -26,6 +26,7 @@ import {
   fitMovedFolder,
   pathKey,
   readCatalog,
+  readCatalogKeywords,
   readCatalogTree,
   relocate,
   savedScope,
@@ -39,6 +40,7 @@ import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { Roots } from "./keywordMap.js";
 import { LR_EPOCH_S, settlePaused, startLightroomWatch, syncJob, syncSummary } from "./watch.js";
 import type { ChangeSet, Scope } from "./types.js";
+import { userModes } from "../../lib/modes.js";
 
 type Read = { path: string; preview: Preview & { offlineFolders: string[] } };
 
@@ -711,6 +713,74 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => syncSummary(request.user!.id, request.query.catalog),
+  );
+
+  const CatalogQuery = Type.Object({ catalog: Type.String({ minLength: 1, maxLength: 200 }) });
+  const catalogRow = async (userId: string, uuid: string) =>
+    (
+      await pool.query<{ path: string; feed_cursor: Date | null }>(
+        `SELECT path, feed_cursor FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2`,
+        [userId, uuid],
+      )
+    ).rows[0];
+
+  app.get(
+    "/lightroom/sync/keywords",
+    {
+      ...guard,
+      schema: {
+        description: "The catalogue's own keywords, for choosing where each kind lives and which are never read",
+        querystring: CatalogQuery,
+        response: replies(
+          Type.Object({ keywords: Type.Array(Type.Object({ uuid: Type.String(), path: Type.String() })) }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const row = await catalogRow(request.user!.id, request.query.catalog);
+      if (!row) return reply.code(404).send({ error: "Read that catalogue first" });
+      if (!existsSync(row.path)) return reply.code(404).send({ error: "The catalogue isn't where it was" });
+      return { keywords: await readCatalogKeywords(row.path) };
+    },
+  );
+
+  app.get(
+    "/lightroom/sync/preview",
+    {
+      ...guard,
+      schema: {
+        description: "What turning Keep in step on would first write into Lightroom: nothing is written until it's on",
+        querystring: CatalogQuery,
+        response: replies(
+          Type.Object({
+            firstSync: Type.Boolean({ description: "Nothing has been written into this catalogue yet" }),
+            photos: Type.Integer({ description: "Photos that would get keywords" }),
+            keywords: Type.Integer({ description: "At most this many keywords; fewer where Lightroom has them" }),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const row = await catalogRow(userId, request.query.catalog);
+      if (!row) return reply.code(404).send({ error: "Read that catalogue first" });
+      // As the feed sends them: confirmed species, events outside Wildlife, tags and a place.
+      const eventsOn = (await userModes(userId)).some((m) => m !== "wildlife");
+      const res = await pool.query<{ photos: number; keywords: number }>(
+        `SELECT count(*) FILTER (WHERE n > 0)::int AS photos, coalesce(sum(n), 0)::int AS keywords
+         FROM (SELECT (CASE WHEN c.domain = 'wildlife' AND c.identification_state = 'confirmed' AND c.species_id IS NOT NULL
+                            THEN 1 + (SELECT count(*) FROM capture_species cs WHERE cs.capture_id = c.id AND cs.species_id <> c.species_id)
+                            ELSE 0 END)
+                    + (CASE WHEN $3 AND t.id IS NOT NULL THEN 1 ELSE 0 END)
+                    + coalesce(cardinality(c.tags), 0)
+                    + (CASE WHEN c.region_id IS NOT NULL OR nullif(trim(c.location_label), '') IS NOT NULL THEN 1 ELSE 0 END) AS n
+               FROM lightroom_photos lp JOIN captures_all c ON c.id = lp.capture_id AND c.deleted_at IS NULL
+               LEFT JOIN trips t ON t.id = c.trip_id AND t.kind = 'event'
+               WHERE lp.user_id = $1 AND lp.catalog_uuid = $2) p`,
+        [userId, request.query.catalog, eventsOn],
+      );
+      return { firstSync: row.feed_cursor === null, ...res.rows[0] };
+    },
   );
 
   app.post(

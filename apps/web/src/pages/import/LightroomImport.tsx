@@ -20,6 +20,7 @@ import { formatList, formatNumber, metaLine } from "../../lib/format";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import { storedLastRegionId } from "../collection/useCollectionData";
 import { showSetupImport } from "../../lib/setupImport";
+import LightroomSyncSettings from "../settings/LightroomSyncSettings";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
 import LightroomInBoth, { type InBothPreview } from "./LightroomInBoth";
@@ -417,6 +418,9 @@ export default function LightroomImport() {
             />
           </SettingsGroup>
         )}
+
+        {/* Mounted once a read has made the catalogue's sync row; the switch writes nothing until agreed. */}
+        {preview && !reading && path && <LightroomSyncSettings path={path} group={t("lightroom.sync.title")} />}
 
         {preview && preview.needSpecies > 0 && (
           <SettingsGroup title={t("lightroom.needSpecies.title")}>

@@ -130,6 +130,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/lightroom/catalog",
   "/api/lightroom/sync",
   "/api/lightroom/sync/summary",
+  "/api/lightroom/sync/keywords",
+  "/api/lightroom/sync/preview",
   "/api/imports/ebird-csv/status",
   "/api/ebird/checklists",
   "/api/trips/:id/ebird-checklists",

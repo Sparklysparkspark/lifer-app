@@ -6,6 +6,7 @@ import Button from "../../components/Button";
 import { docsUrl } from "../../lib/docs";
 import { openExternal } from "../../lib/openExternal";
 import { platform } from "../../lib/platform";
+import LightroomSyncSettings from "./LightroomSyncSettings";
 import { SettingRow, SettingsGroup } from "./shared";
 
 const GUIDE = "/guides/other-apps-and-keywords";
@@ -48,6 +49,7 @@ export default function WorksWithApps() {
             <>
               <LightroomPluginRow />
               <LightroomFolders row />
+              <LightroomSyncSettings />
             </>
           )}
         </Fragment>

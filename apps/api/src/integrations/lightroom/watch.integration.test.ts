@@ -398,6 +398,33 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     expect((await capture(cat.ids[1])).tags).toEqual(["Quay"]);
   }, 60_000);
 
+  it("lists the catalogue's keywords and previews the first write into Lightroom", async () => {
+    const cat = await catalogue("preview", 2, () => "general");
+    for (const url of [`/lightroom/sync/keywords?catalog=${cat.uuid}`, `/lightroom/sync/preview?catalog=${cat.uuid}`]) {
+      expect((await call("GET", url, undefined, false)).statusCode).toBe(401);
+      expect((await call("GET", url.replace(cat.uuid, "CAT-none"))).statusCode).toBe(404);
+    }
+    edit(
+      cat.file,
+      `INSERT INTO AgLibraryKeyword VALUES (1, 'KW-1', 'Events', NULL), (2, 'KW-2', 'Harbour Fair', 1), (3, NULL, 'No id', NULL);
+       INSERT INTO AgLibraryKeywordImage (image, tag) VALUES (1, 2);`,
+    );
+    const keywords = (await call("GET", `/lightroom/sync/keywords?catalog=${cat.uuid}`)).json();
+    expect(keywords).toEqual({
+      keywords: [
+        { uuid: "KW-1", path: "Events" },
+        { uuid: "KW-2", path: "Events > Harbour Fair" },
+      ],
+    });
+    await resync(USER, cat.uuid, log);
+    // One photo now holds the event; nothing has gone to Lightroom yet.
+    expect((await call("GET", `/lightroom/sync/preview?catalog=${cat.uuid}`)).json()).toEqual({
+      firstSync: true,
+      photos: 1,
+      keywords: 1,
+    });
+  });
+
   it("waits while Lightroom has the catalogue open, and for a quiet minute", async () => {
     const file = path.join(dir, "open.lrcat");
     writeFileSync(file, "");

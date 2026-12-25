@@ -23992,6 +23992,55 @@
         }
       }
     },
+    "/lightroom/sync/keywords": {
+      "get": {
+        "summary": "GET /lightroom/sync/keywords",
+        "tags": ["lightroom"],
+        "parameters": [
+          {
+            "name": "catalog",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 200 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["keywords"],
+                  "properties": {
+                    "keywords": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["uuid", "path"],
+                        "properties": { "uuid": { "type": "string" }, "path": { "type": "string" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/lightroom/sync/paused": {
       "post": {
         "summary": "POST /lightroom/sync/paused",
@@ -24023,6 +24072,56 @@
             "content": {
               "application/json": {
                 "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/sync/preview": {
+      "get": {
+        "summary": "GET /lightroom/sync/preview",
+        "tags": ["lightroom"],
+        "parameters": [
+          {
+            "name": "catalog",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 200 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["firstSync", "photos", "keywords"],
+                  "properties": {
+                    "firstSync": {
+                      "type": "boolean",
+                      "description": "Nothing has been written into this catalogue yet"
+                    },
+                    "photos": { "type": "integer", "description": "Photos that would get keywords" },
+                    "keywords": {
+                      "type": "integer",
+                      "description": "At most this many keywords; fewer where Lightroom has them"
+                    }
+                  }
+                }
               }
             }
           },
