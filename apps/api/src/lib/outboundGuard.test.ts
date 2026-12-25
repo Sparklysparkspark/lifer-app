@@ -44,6 +44,30 @@ describe("isRefusedAddress", () => {
   });
 });
 
+describe("allowLoopback (the desktop)", () => {
+  it("allows only loopback; link-local, unspecified and metadata addresses stay refused", () => {
+    for (const a of ["127.0.0.1", "::1", "[::1]", "::ffff:127.0.0.1"]) {
+      expect([a, isRefusedAddress(a), isRefusedAddress(a, true)]).toEqual([a, true, false]);
+    }
+    for (const a of ["169.254.169.254", "fe80::1%en0", "0.0.0.0", "::", "fd00:ec2::254", "localhost"]) {
+      expect([a, isRefusedAddress(a, true)]).toEqual([a, true]);
+    }
+  });
+
+  it("lets a desktop reach an Immich on the same computer, never a metadata service", async () => {
+    const never = async () => {
+      throw new Error("resolved");
+    };
+    await expect(assertAllowedTarget(new URL("http://127.0.0.1:2283"), never, true)).resolves.toBeUndefined();
+    await expect(
+      assertAllowedTarget(new URL("http://localhost:2283"), async () => [{ address: "::1" }], true),
+    ).resolves.toBeUndefined();
+    await expect(assertAllowedTarget(new URL("http://169.254.169.254"), never, true)).rejects.toThrow(
+      RefusedAddressError,
+    );
+  });
+});
+
 describe("assertAllowedTarget", () => {
   const resolveTo =
     (...addresses: string[]) =>
@@ -108,6 +132,17 @@ describe("guardedDispatcher", () => {
     expect(hits).toBe(0);
     // Without the guard the same request goes through, so the refusal above is the guard's.
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("ok");
+    expect(hits).toBe(1);
+  });
+
+  it("connects to loopback when allowed (the desktop)", async () => {
+    hits = 0;
+    const dispatcher = guardedDispatcher({ allowLoopback: true });
+    try {
+      expect(await (await fetch(`http://127.0.0.1:${port}/`, viaDispatcher(dispatcher))).text()).toBe("ok");
+    } finally {
+      await dispatcher.close();
+    }
     expect(hits).toBe(1);
   });
 

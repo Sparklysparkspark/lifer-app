@@ -1,0 +1,35 @@
+{
+  "GET /api/server/version (1.132)": { "major": 1, "minor": 132, "patch": 3 },
+  "GET /api/server/version (1.133)": { "major": 1, "minor": 133, "patch": 0 },
+  "GET /api/server/version (4.0)": { "major": 4, "minor": 0, "patch": 1 },
+  "POST /api/assets/bulk-upload-check": {
+    "results": [
+      { "id": "c1", "action": "accept" },
+      {
+        "id": "c2",
+        "action": "reject",
+        "reason": "duplicate",
+        "assetId": "0e9a7f10-0000-4000-8000-00000000000a",
+        "isTrashed": false
+      }
+    ]
+  },
+  "POST /api/assets (created)": { "id": "0e9a7f10-0000-4000-8000-0000000000f1", "status": "created" },
+  "POST /api/assets (duplicate)": { "id": "0e9a7f10-0000-4000-8000-00000000000a", "status": "duplicate" },
+  "POST /api/assets (403)": {
+    "message": "Missing required permission: asset.upload",
+    "error": "Forbidden",
+    "statusCode": 403,
+    "correlationId": "x1y2z3"
+  },
+  "POST /api/albums": {
+    "id": "a1b2c3d4-0000-4000-8000-000000000003",
+    "albumName": "Kenya 2024",
+    "assetCount": 1,
+    "ownerId": "8f0f8c4e-1f5b-4b7e-9a51-6f6d1c2b9a10"
+  },
+  "PUT /api/albums/a1b2c3d4-0000-4000-8000-000000000003/assets": [
+    { "id": "0e9a7f10-0000-4000-8000-0000000000f1", "success": true },
+    { "id": "0e9a7f10-0000-4000-8000-00000000000a", "success": false, "error": "duplicate" }
+  ]
+}

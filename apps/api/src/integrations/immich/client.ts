@@ -1,6 +1,7 @@
-// The few Immich API calls Lifer makes. Reads only, plus the species tags the user turned on:
-// Lifer never deletes, moves or edits anything else in Immich.
-import { createWriteStream } from "node:fs";
+// The few Immich API calls Lifer makes. Reads, plus the species tags, uploads, albums and archiving Publish
+// asks for: Lifer never deletes, moves or edits anything else in Immich.
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
+import { createWriteStream, openAsBlob } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
@@ -8,6 +9,14 @@ import { assertAllowedTarget, guardedDispatcher, viaDispatcher } from "../../lib
 
 // Tag upsert and tag-asset routes, and the /api/server/version path, are all present from here.
 export const MIN_IMMICH_VERSION = [1, 118, 0] as const;
+// Asset `visibility` replaced `isArchived` in 1.133.0; uploads stopped needing (and taking) deviceAssetId and
+// deviceId in 3.0.0; the bulk asset update moved from PUT to PATCH in 4.0.0.
+const VISIBILITY_VERSION = [1, 133, 0] as const;
+const NO_DEVICE_IDS_VERSION = [3, 0, 0] as const;
+const PATCH_ASSETS_VERSION = [4, 0, 0] as const;
+const UPLOAD_CHECK_BATCH = 1000;
+
+type Version = { major: number; minor: number; patch: number };
 
 export interface ImmichAsset {
   id: string;
@@ -17,6 +26,13 @@ export interface ImmichAsset {
   updatedAt: string;
   isTrashed?: boolean;
   exifInfo?: { fileSizeInByte?: number | null } | null;
+}
+
+export interface ImmichUploadCheck {
+  id: string;
+  action: "accept" | "reject";
+  assetId?: string;
+  reason?: string;
 }
 
 export interface ImmichAlbum {
@@ -40,9 +56,12 @@ export function versionText(v: { major: number; minor: number; patch: number }):
   return `${v.major}.${v.minor}.${v.patch}`;
 }
 
-export function isSupportedVersion(v: { major: number; minor: number; patch: number }): boolean {
-  const [a, b, c] = MIN_IMMICH_VERSION;
+function atLeast(v: Version, [a, b, c]: readonly [number, number, number]): boolean {
   return v.major !== a ? v.major > a : v.minor !== b ? v.minor > b : v.patch >= c;
+}
+
+export function isSupportedVersion(v: Version): boolean {
+  return atLeast(v, MIN_IMMICH_VERSION);
 }
 
 /** "https://photos.example.com/" or with "/api" typed on the end: the server's root, no slash. */
@@ -62,8 +81,9 @@ export function normalizeServerUrl(input: string): string | null {
     .replace(/\/api$/, "");
 }
 
-// Server addresses are typed by the user, so loopback and cloud metadata addresses are refused.
-const dispatcher = guardedDispatcher();
+// Server addresses are typed by the user, so cloud metadata addresses are refused, and loopback too except on
+// the desktop, where an Immich on the same computer is the user's own.
+const dispatcher = guardedDispatcher({ allowLoopback: SINGLE_USER_MODE });
 
 export class ImmichClient {
   constructor(
@@ -75,7 +95,7 @@ export class ImmichClient {
     const url = new URL(`${this.baseUrl}/api${path}`);
     let res: Response;
     try {
-      await assertAllowedTarget(url);
+      await assertAllowedTarget(url, undefined, SINGLE_USER_MODE);
       res = await fetch(url, {
         ...init,
         ...viaDispatcher(dispatcher),
@@ -96,8 +116,19 @@ export class ImmichClient {
     return (await (await this.request(path, init)).json()) as T;
   }
 
-  version(): Promise<{ major: number; minor: number; patch: number }> {
+  private serverVersion?: Promise<Version>;
+
+  version(): Promise<Version> {
     return this.json("/server/version");
+  }
+
+  /** The server's version, asked once per client, for the calls whose shape changed between versions. */
+  private cachedVersion(): Promise<Version> {
+    this.serverVersion ??= this.version().catch((err) => {
+      this.serverVersion = undefined;
+      throw err;
+    });
+    return this.serverVersion;
   }
 
   /** Proves the key works (the version route answers without one). */
@@ -142,6 +173,66 @@ export class ImmichClient {
       headers: { accept: "image/*" },
     });
     return { type: res.headers.get("content-type") ?? "image/webp", body: Buffer.from(await res.arrayBuffer()) };
+  }
+
+  /** Which files Immich already has, by SHA-1 (hex or base64). `action` is "accept" or "reject". */
+  async checkUploads(items: { id: string; sha1: string }[]): Promise<ImmichUploadCheck[]> {
+    const results: ImmichUploadCheck[] = [];
+    for (let i = 0; i < items.length; i += UPLOAD_CHECK_BATCH) {
+      const assets = items.slice(i, i + UPLOAD_CHECK_BATCH).map(({ id, sha1 }) => ({ id, checksum: sha1 }));
+      const res = await this.json<{ results: ImmichUploadCheck[] }>("/assets/bulk-upload-check", {
+        method: "POST",
+        body: JSON.stringify({ assets }),
+        headers: JSON_BODY,
+      });
+      results.push(...res.results);
+    }
+    return results;
+  }
+
+  /** Uploads the file at `path`, streamed from disk. Immich answers "duplicate" when it has the bytes already. */
+  async upload(
+    path: string,
+    meta: { fileCreatedAt: string; fileModifiedAt: string; filename: string },
+  ): Promise<{ id: string; status: "created" | "duplicate" }> {
+    const [file, version] = await Promise.all([openAsBlob(path), this.cachedVersion()]);
+    const form = new FormData();
+    if (!atLeast(version, NO_DEVICE_IDS_VERSION)) {
+      form.append("deviceAssetId", `${meta.filename}-${file.size}`);
+      form.append("deviceId", "lifer");
+    }
+    form.append("fileCreatedAt", meta.fileCreatedAt);
+    form.append("fileModifiedAt", meta.fileModifiedAt);
+    form.append("assetData", file, meta.filename);
+    return this.json("/assets", { method: "POST", body: form });
+  }
+
+  createAlbum(name: string, assetIds: string[]): Promise<ImmichAlbum> {
+    return this.json("/albums", {
+      method: "POST",
+      body: JSON.stringify({ albumName: name, assetIds }),
+      headers: JSON_BODY,
+    });
+  }
+
+  /** Answers per asset; one already in the album comes back `success: false, error: "duplicate"`. */
+  addToAlbum(albumId: string, assetIds: string[]): Promise<{ id: string; success: boolean; error?: string }[]> {
+    return this.json(`/albums/${encodeURIComponent(albumId)}/assets`, {
+      method: "PUT",
+      body: JSON.stringify({ ids: assetIds }),
+      headers: JSON_BODY,
+    });
+  }
+
+  /** Moves the assets to Immich's archive (hidden from the timeline, never deleted). */
+  async archive(assetIds: string[]): Promise<void> {
+    const version = await this.cachedVersion();
+    const change = atLeast(version, VISIBILITY_VERSION) ? { visibility: "archive" } : { isArchived: true };
+    await this.request("/assets", {
+      method: atLeast(version, PATCH_ASSETS_VERSION) ? "PATCH" : "PUT",
+      body: JSON.stringify({ ids: assetIds, ...change }),
+      headers: JSON_BODY,
+    });
   }
 
   tags(): Promise<{ id: string; value: string }[]> {
