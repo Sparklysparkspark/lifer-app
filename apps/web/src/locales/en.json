@@ -6831,5 +6831,108 @@
       "none": "No other events nearby",
       "failed": "Couldn't look for events"
     }
+  },
+  "sportsTeams": {
+    "loadFailed": "Couldn't load teams",
+    "notFound": "That team isn't here anymore",
+    "newTeam": "New team",
+    "editTeam": "Edit team",
+    "deleteTeam": "Delete team",
+    "name": "Name",
+    "shortName": "Short name",
+    "sport": "Sport",
+    "chooseSport": "Choose a sport",
+    "saved": "Saved {name}",
+    "saveFailed": "Couldn't save the team",
+    "deleted": "Deleted {name}",
+    "deleteFailed": "Couldn't delete the team",
+    "searchTeams": "Search teams, e.g. Lions",
+    "noTeamMatch": "No teams match",
+    "exportFailed": "Couldn't export the roster",
+    "eventTeams": "Teams",
+    "addTeam": "Add team",
+    "tagged": "{count, plural, one {Tagged # photo} other {Tagged # photos}}",
+    "tagHint": "Type a name, #23 or =23= to add a player with their number and team.",
+    "empty": {
+      "title": "No teams yet",
+      "description": "Add a team and its players to tag photos by name or number."
+    },
+    "export": {
+      "lines": "Export as text",
+      "photomechanic": "Export for Photo Mechanic",
+      "csv": "Export as CSV"
+    },
+    "season": {
+      "label": "Season",
+      "new": "New season",
+      "rename": "Rename season",
+      "delete": "Delete season",
+      "added": "Added {name}",
+      "renamed": "Renamed to {name}",
+      "deleted": "Deleted {name}",
+      "failed": "Couldn't change the season"
+    },
+    "roster": {
+      "label": "Roster",
+      "add": "Add player",
+      "number": "Number",
+      "position": "Position",
+      "namePlaceholder": "Name, e.g. Sam Lee",
+      "search": "Search players, e.g. Lee or 23",
+      "empty": "No players in this season yet",
+      "noMatch": "No players match",
+      "loadFailed": "Couldn't load the roster",
+      "edit": "Edit number and position",
+      "remove": "Take off roster",
+      "added": "Added {name}",
+      "saved": "Saved {name}",
+      "removed": "Took {name} off the roster",
+      "failed": "Couldn't change the roster"
+    },
+    "import": {
+      "button": "Import roster",
+      "title": "Import a roster for {team}",
+      "prompt": "Choose a roster file",
+      "hint": "A number and name per line, a Photo Mechanic code file, or a CSV with number, name, team and season columns.",
+      "paste": "Or paste lines",
+      "pastePlaceholder": "23 Sam Lee\n7 Ana Ortiz",
+      "preview": "Preview",
+      "save": "{count, plural, one {Import # player} other {Import # players}}",
+      "done": "{count, plural, one {Imported # player to {team}} other {Imported # players to {team}}}",
+      "failed": "Couldn't import that roster",
+      "whichTeam": "Team in the file",
+      "chooseTeam": "Choose a team",
+      "nameFor": "Name for number {number}",
+      "useName": "Use {name}",
+      "skipped": "{count, plural, one {# line skipped} other {# lines skipped}}",
+      "lineProblem": "Line {line}: {problem}",
+      "problem": {
+        "tooLarge": "The file is too large. Split it into smaller rosters.",
+        "badFile": "That file can't be read as a roster.",
+        "badLine": "This line can't be read.",
+        "missingNumber": "No number",
+        "badNumber": "The number has characters other than letters, digits and dashes.",
+        "missingName": "No name",
+        "badName": "The name has characters a tag can't hold.",
+        "duplicateNumber": "The number is used earlier in the file.",
+        "numberTaken": "Another player wears this number here.",
+        "nameTaken": "A player on another team is called {name}. Keep it if it's the same person."
+      }
+    },
+    "player": {
+      "loadFailed": "Couldn't load this player",
+      "rename": "Rename",
+      "renamed": "Renamed to {name}",
+      "renameFailed": "Couldn't rename the player",
+      "deleted": "Deleted {name}",
+      "deleteFailed": "Couldn't delete the player",
+      "showInGallery": "Show in Gallery",
+      "places": "Teams and numbers",
+      "photos": "Photos",
+      "allSeasons": "All seasons",
+      "noPhotos": "No photos of this player yet",
+      "photosFailed": "Couldn't load the photos",
+      "showMore": "Show {count} more"
+    }
   }
 }

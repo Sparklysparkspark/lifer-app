@@ -22,6 +22,8 @@ import { AppearanceModal } from "../../components/Appearance";
 import { SelectionBar, type BarAction } from "../../components/SelectionActionRow";
 import { deleteBarActions } from "../../hooks/useDeleteCaptures";
 import { useModes } from "../../hooks/useModes";
+import { useViewMode } from "../../hooks/useViewMode";
+import { useRosterTagging } from "../sports/useRosterTagging";
 import { COMPARE_MAX, COMPARE_MIN } from "../../lib/compareZoom";
 
 type BarDialog =
@@ -107,6 +109,9 @@ export function GallerySelectBar({
   const [dialog, setDialog] = useState<BarDialog | null>(null);
   const close = () => setDialog(null);
   const tagRef = useRef<HTMLDivElement>(null);
+  // In Sports the tag field offers the roster: names, #23 and =23=.
+  const sportsView = useViewMode().view === "sports";
+  const roster = useRosterTagging(dialog === "tag" && sportsView);
   // TagEditor has no autofocus of its own; this runs after the Modal's own first-field focus.
   useLayoutEffect(() => {
     if (dialog === "tag") tagRef.current?.querySelector("input")?.focus();
@@ -281,7 +286,13 @@ export function GallerySelectBar({
           }
         >
           <div ref={tagRef}>
-            <TagEditor tags={bulk.tags} existingTags={edits.tagOptions} compact onChange={bulk.changeTags} />
+            <TagEditor
+              tags={bulk.tags}
+              existingTags={edits.tagOptions}
+              compact
+              onChange={bulk.changeTags}
+              {...roster}
+            />
           </div>
         </Modal>
       )}

@@ -16,6 +16,8 @@ export class ApiError extends Error {
   // Set on disk_full (507): the sizes in bytes.
   needed?: number;
   free?: number;
+  // Set on a name clash the server can resolve: a distinct name to offer for editing.
+  suggestion?: string;
   constructor(status: number, message: string, code?: string) {
     super(code ? apiErrorMessage(code, message) || message : message);
     this.status = status;
@@ -108,6 +110,7 @@ async function request<T>(asked: string, options: RequestInit = {}): Promise<T> 
     const apiErr = new ApiError(res.status, message, code);
     if (typeof body.needed === "number") apiErr.needed = body.needed;
     if (typeof body.free === "number") apiErr.free = body.free;
+    if (typeof body.suggestion === "string") apiErr.suggestion = body.suggestion;
     if (apiErr.code === "library_folder_unavailable") window.dispatchEvent(new Event(LIBRARY_FOLDER_UNAVAILABLE));
     throw apiErr;
   }

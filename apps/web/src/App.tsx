@@ -63,6 +63,8 @@ const TripDetailPage = lazy(() => import("./pages/TripDetailPage"));
 const EventsPage = lazy(() => import("./pages/sports/EventsPage"));
 const VehiclesPage = lazy(() => import("./pages/VehiclesPage"));
 const EventPage = lazy(() => import("./pages/sports/EventPage"));
+const TeamsPage = lazy(() => import("./pages/sports/TeamsPage"));
+const PlayerPage = lazy(() => import("./pages/sports/PlayerPage"));
 const AlbumDetailPage = preloadablePage(() => import("./pages/AlbumDetailPage"));
 const SharePage = lazy(() => import("./pages/SharePage"));
 const ApiKeysPage = lazy(() => import("./pages/ApiKeysPage"));
@@ -345,6 +347,9 @@ export default function App() {
                 <Route path="/vehicles" element={<VehiclesPage />} />
                 <Route path="/sports" element={<EventsPage />} />
                 <Route path="/sports/events/:id" element={<EventPage />} />
+                <Route path="/sports/teams" element={<TeamsPage />} />
+                <Route path="/sports/teams/:id" element={<TeamsPage />} />
+                <Route path="/sports/players/:id" element={<PlayerPage />} />
                 <Route path="/albums" element={<CollectionsPage />} />
                 <Route path="/albums/:id" element={<AlbumDetailPage />} />
                 <Route path="/settings/api-keys" element={<ApiKeysPage />} />

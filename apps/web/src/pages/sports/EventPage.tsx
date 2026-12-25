@@ -15,15 +15,20 @@ import Select from "../../components/Select";
 import { SelectionBar } from "../../components/SelectionActionRow";
 import SelectModeToggle from "../../components/SelectModeToggle";
 import SidePanel from "../../components/SidePanel";
+import TagEditor from "../../components/TagEditor";
 import TextField, { NameField } from "../../components/TextField";
+import FormMessage from "../../components/FormMessage";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { usePhotoGridSize } from "../../hooks/usePhotoGridSize";
 import { useSelectMode } from "../../hooks/useSelectMode";
 import { api, apiPath, type ApiResponse } from "../../api/client";
+import { errorMessage } from "../../lib/errorMessage";
+import { useApiRoute } from "../../lib/resource";
 import { formatDate, formatNumber } from "../../lib/format";
 import { librarySlide } from "../../lib/librarySlide";
 import { useReadyMarker } from "../../lib/readyMarker";
 import { usePhotoName } from "../../lib/speciesName";
+import RosterTagDialog from "./RosterTagDialog";
 import {
   eventMatchup,
   eventsNear,
@@ -71,7 +76,25 @@ function EditPanel({
   const [venue, setVenue] = useState(event.venue ?? "");
   const [score, setScore] = useState(event.score ?? "");
   const [seasonId, setSeasonId] = useState(event.seasonId ?? "");
+  const [teamNames, setTeamNames] = useState(event.teams.map((x) => x.name));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const allTeams = useApiRoute(apiPath("/sports/teams", {})).data?.teams;
   const valid = name.trim() !== "" && date !== "";
+
+  // Names typed that aren't a team yet become teams of this event's sport.
+  async function teamIds() {
+    const known = new Map((allTeams ?? []).map((x) => [x.name.toLowerCase(), x.id]));
+    const sides = new Map(event.teams.map((x) => [x.teamId, x.side]));
+    const out: EventDetails["teams"] = [];
+    for (const n of teamNames) {
+      const id =
+        known.get(n.toLowerCase()) ??
+        (await api.post(apiPath("/sports/teams", {}), { sport: event.sport as "soccer", name: n })).id;
+      out.push({ teamId: id, side: sides.get(id) ?? null });
+    }
+    return out;
+  }
   return (
     <SidePanel
       open
@@ -82,7 +105,7 @@ function EditPanel({
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" form="event-details" disabled={!valid}>
+          <Button type="submit" form="event-details" disabled={!valid} loading={saving}>
             {t("common.save")}
           </Button>
         </>
@@ -94,14 +117,24 @@ function EditPanel({
         onSubmit={(e) => {
           e.preventDefault();
           if (!valid) return;
-          onSave({
-            name: name.trim(),
-            date,
-            venue: venue.trim() || null,
-            score: score.trim() || null,
-            seasonId: seasonId || null,
-          });
-          onClose();
+          setSaving(true);
+          setError(null);
+          teamIds()
+            .then((teams) => {
+              onSave({
+                name: name.trim(),
+                date,
+                venue: venue.trim() || null,
+                score: score.trim() || null,
+                seasonId: seasonId || null,
+                teams,
+              });
+              onClose();
+            })
+            .catch((err: unknown) => {
+              setError(errorMessage(err, t("sportsEvents.saveFailed")));
+              setSaving(false);
+            });
         }}
       >
         <label className="block space-y-1">
@@ -133,6 +166,17 @@ function EditPanel({
               ))}
           </Select>
         </label>
+        <div className="space-y-1">
+          <span className="text-footnote font-medium">{t("sportsTeams.eventTeams")}</span>
+          <TagEditor
+            compact
+            tags={teamNames}
+            existingTags={(allTeams ?? []).filter((x) => x.sport === event.sport).map((x) => x.name)}
+            onChange={setTeamNames}
+            placeholder={t("sportsTeams.addTeam")}
+          />
+        </div>
+        <FormMessage error={error} />
       </form>
     </SidePanel>
   );
@@ -220,6 +264,7 @@ function EventDetail() {
   const menu = useDropdownMenu();
   const [editing, setEditing] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [tagging, setTagging] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [thumbSizePx] = usePhotoGridSize();
@@ -318,6 +363,12 @@ function EventDetail() {
           emptyText={t("gallery.select.none")}
           actions={[
             {
+              key: "tag",
+              label: t("gallery.select.addTag"),
+              onClick: () => setTagging(true),
+              variant: "primary",
+            },
+            {
               key: "split",
               label: t("sportsEvents.splitAction"),
               onClick: () => {
@@ -374,6 +425,18 @@ function EventDetail() {
           seasons={seasons}
           onClose={() => setEditing(false)}
           onSave={(d) => void actions.save(event, d)}
+        />
+      )}
+      {tagging && (
+        <RosterTagDialog
+          photos={shown.filter((p) => select.selectedIds.has(p.captureId))}
+          firstTeamIds={event.teams.map((x) => x.teamId)}
+          seasonId={event.seasonId}
+          onChanged={() => void reload()}
+          onClose={(tagged) => {
+            setTagging(false);
+            if (tagged) select.exit();
+          }}
         />
       )}
       {merging && (

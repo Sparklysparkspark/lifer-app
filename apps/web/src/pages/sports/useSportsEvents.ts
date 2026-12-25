@@ -113,14 +113,14 @@ export type EventDetails = {
   venue: string | null;
   score: string | null;
   seasonId: string | null;
+  teams: { teamId: string; side: "home" | "away" | null }[];
 };
 
-/** Every change to an event, each answered with a toast whose Undo puts it back. */
-export function useEventActions(after: () => void | Promise<void>) {
+/** Runs a change, then toasts `done` with an Undo that puts it back; `after` reloads after each. */
+export function useUndoable(after: () => void | Promise<void>) {
   const { t } = useTranslation();
   const toast = useToast();
-
-  const run = useCallback(
+  return useCallback(
     async (work: () => Promise<void>, undo: () => Promise<void>, done: string, failed: string) => {
       try {
         await work();
@@ -144,6 +144,13 @@ export function useEventActions(after: () => void | Promise<void>) {
     },
     [after, t, toast],
   );
+}
+
+/** Every change to an event, each answered with a toast whose Undo puts it back. */
+export function useEventActions(after: () => void | Promise<void>) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const run = useUndoable(after);
 
   const remove = useCallback(
     async (e: SportsEvent) => {
@@ -210,6 +217,7 @@ export function useEventActions(after: () => void | Promise<void>) {
           venue: d.venue,
           score: d.score,
           seasonId: d.seasonId,
+          teams: d.teams,
         });
       };
       const old: EventDetails = {
@@ -218,6 +226,7 @@ export function useEventActions(after: () => void | Promise<void>) {
         venue: e.venue,
         score: e.score,
         seasonId: e.seasonId,
+        teams: e.teams.map(({ teamId, side }) => ({ teamId, side })),
       };
       return run(
         () => write(next),

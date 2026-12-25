@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import Button from "./Button";
 import FormMessage from "./FormMessage";
 import { errorMessage } from "../lib/errorMessage";
+import { ApiError } from "../api/client";
 import Modal from "./Modal";
 import { NameField } from "./TextField";
 
@@ -29,6 +30,8 @@ export default function RenameModal({ title, initialName, onCancel, onSave }: Re
       await onSave(name.trim());
     } catch (err) {
       setError(errorMessage(err, t("ui.rename.saveFailed")));
+      // A clash the server can resolve offers its distinct name, for the user to edit or keep.
+      if (err instanceof ApiError && err.suggestion) setName(err.suggestion);
       setSaving(false);
     }
   }
