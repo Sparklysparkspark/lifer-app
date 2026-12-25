@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri_plugin_autostart::ManagerExt as _;
+
+use crate::handover;
 
 const FAMILY_DIR: &str = ".lifer-family";
 const LOCK_FILE: &str = "running.json";
@@ -13,9 +16,10 @@ const PAGE: &str = "family.html";
 /// Asks the running app (through its single-instance handler) to quit so this one can open.
 pub(crate) const YIELD_ARG: &str = "--yield";
 const OWNED_PREFIX: &str = "This library belongs to ";
+const MOVED: &str = "This library now lives in another app.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-struct FamilyApp {
+pub(crate) struct FamilyApp {
     identifier: String,
     name: String,
     // What to launch for Open.
@@ -38,7 +42,7 @@ fn other() -> Option<FamilyApp> {
     OTHER.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-fn this_app(app: &AppHandle, pid: Option<u32>) -> FamilyApp {
+pub(crate) fn this_app(app: &AppHandle, pid: Option<u32>) -> FamilyApp {
     let program = std::env::current_exe().ok();
     // An AppImage runs from a mount that goes away when it quits; $APPIMAGE is the file itself.
     let exe = std::env::var_os("APPIMAGE")
@@ -172,9 +176,40 @@ fn claim_library(library: &Path, me: &FamilyApp) -> Result<(), FamilyApp> {
     }
 }
 
-/// Before the database starts: refuse a library another app of the family owns.
+/// The identifier of the app that owns the library at `folder`, if it records one.
+pub(crate) fn library_owner(folder: &Path) -> Option<String> {
+    read::<FamilyApp>(&folder.join(OWNER_FILE)).map(|owner| owner.identifier)
+}
+
+/// Makes `to` the library's owner: after a bring-over or Move back, the old owner then refuses it.
+pub(crate) fn hand_library_to(library: &Path, to: &FamilyApp) -> Result<(), String> {
+    if !library.is_dir() {
+        return Err("Connect the drive that holds your library, then try again.".into());
+    }
+    let owner = FamilyApp {
+        pid: None,
+        program: None,
+        ..to.clone()
+    };
+    write(&library.join(OWNER_FILE), &owner)
+        .map_err(|_| "Couldn't update your library folder. Try again.".into())
+}
+
+pub(crate) fn take_library_back(app: &AppHandle, library: &Path) -> Result<(), String> {
+    hand_library_to(library, &this_app(app, None))
+}
+
+/// Before the database starts: refuse a library that moved to another app, or that another app
+/// of the family owns.
 pub(crate) fn check_library_owner(app: &AppHandle, library: &Path) -> Result<(), String> {
-    claim_library(library, &this_app(app, None)).map_err(|owner| {
+    check_owner_in(&crate::app_data_dir(app), library, &this_app(app, None))
+}
+
+fn check_owner_in(app_data: &Path, library: &Path, me: &FamilyApp) -> Result<(), String> {
+    if handover::read(app_data).is_some() {
+        return Err(MOVED.into());
+    }
+    claim_library(library, me).map_err(|owner| {
         let message = format!("{OWNED_PREFIX}{}.", owner.name);
         set_other(owner);
         message
@@ -183,17 +218,44 @@ pub(crate) fn check_library_owner(app: &AppHandle, library: &Path) -> Result<(),
 
 /// The family page for a start_api error from check_library_owner.
 pub(crate) fn show_if_owned_library(window: &WebviewWindow, error: &str) -> bool {
+    if error == MOVED {
+        let app_data = crate::app_data_dir(window.app_handle());
+        show_moved(window, &handover::read(&app_data).unwrap_or_default());
+        return true;
+    }
     let Some(other) = other().filter(|_| error.starts_with(OWNED_PREFIX)) else {
         return false;
     };
-    show_page(window, &other, true);
+    show_page(window, &[("other", &other.name), ("library", "1")]);
     true
 }
 
-fn show_page(window: &WebviewWindow, other: &FamilyApp, library: bool) {
+/// "Your library now lives in Beaver": Open it there or Move back, or, once that app and its
+/// copy are gone, open the library as it was.
+fn show_moved(window: &WebviewWindow, marker: &handover::Marker) {
+    let gone = handover::other_copy_gone(window.app_handle(), marker);
+    set_other(FamilyApp {
+        identifier: marker.to.clone(),
+        name: marker.name.clone(),
+        exe: marker.exe.clone(),
+        pid: None,
+        program: None,
+    });
+    let at = marker.at.to_string();
+    show_page(
+        window,
+        &[
+            ("other", &marker.name),
+            ("moved", "1"),
+            ("gone", if gone { "1" } else { "0" }),
+            ("at", &at),
+        ],
+    );
+}
+
+fn show_page(window: &WebviewWindow, pairs: &[(&str, &str)]) {
     let fragment = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("other", &other.name)
-        .append_pair("library", if library { "1" } else { "0" })
+        .extend_pairs(pairs)
         .finish();
     let page = format!(
         "{}#{fragment}",
@@ -209,13 +271,24 @@ fn show_page(window: &WebviewWindow, other: &FamilyApp, library: bool) {
 /// the window shows the family page instead.
 pub(crate) fn claim_at_startup(window: &WebviewWindow) -> bool {
     let app = window.app_handle();
+    // Read before anything else: a library that moved to another app is never opened here.
+    if let Some(marker) = handover::read(&crate::app_data_dir(app)) {
+        if crate::companion::started_hidden() {
+            // Started at login: the other app opens the library now, so this one stays off.
+            let _ = app.autolaunch().disable();
+            app.exit(0);
+        } else {
+            show_moved(window, &marker);
+        }
+        return false;
+    }
     let Some(dir) = family_dir(app) else {
         return true;
     };
     match claim(&dir, &this_app(app, Some(std::process::id()))) {
         Ok(()) => true,
         Err(holder) => {
-            show_page(window, &holder, false);
+            show_page(window, &[("other", &holder.name), ("library", "0")]);
             set_other(holder);
             false
         }
@@ -246,7 +319,7 @@ fn launch(exe: &Path, args: &[&str]) -> std::io::Result<()> {
         .map(|_| ())
 }
 
-fn from_bundled_page(window: &WebviewWindow) -> bool {
+pub(crate) fn from_bundled_page(window: &WebviewWindow) -> bool {
     window
         .url()
         .is_ok_and(|url| crate::security::is_bundled_page(window.app_handle(), &url))
@@ -268,6 +341,22 @@ pub(crate) fn family_open_other(window: WebviewWindow, app: AppHandle) -> Result
     Ok(())
 }
 
+fn start(app: &AppHandle, window: &WebviewWindow) {
+    if let Ok(url) = crate::security::bundled_page_url(app, "index.html").parse() {
+        let _ = window.navigate(url);
+    }
+    tauri::async_runtime::spawn(crate::apply_config(app.clone(), window.clone()));
+}
+
+/// From the moved page, which started nothing: take the family lock, then start as usual.
+pub(crate) fn start_after_page(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    let dir = family_dir(app).ok_or("Couldn't find your home folder.")?;
+    claim(&dir, &this_app(app, Some(std::process::id())))
+        .map_err(|holder| format!("{} is open. Quit it, then try again.", holder.name))?;
+    start(app, window);
+    Ok(())
+}
+
 /// Quit the other and open this one: it quits cleanly on --yield, and this app starts once its
 /// lock is free.
 #[tauri::command]
@@ -283,10 +372,7 @@ pub(crate) async fn family_take_over(window: WebviewWindow, app: AppHandle) -> R
     for _ in 0..120 {
         tokio::time::sleep(Duration::from_millis(500)).await;
         if claim(&dir, &me).is_ok() {
-            if let Ok(url) = crate::security::bundled_page_url(&app, "index.html").parse() {
-                let _ = window.navigate(url);
-            }
-            tauri::async_runtime::spawn(crate::apply_config(app.clone(), window.clone()));
+            start(&app, &window);
             return Ok(());
         }
     }
@@ -385,6 +471,60 @@ mod tests {
         assert_eq!(claim_library(&gone, &beaver), Ok(()));
         assert!(!gone.exists());
         let _ = std::fs::remove_dir_all(library);
+    }
+
+    #[test]
+    fn a_handed_over_library_refuses_its_old_owner() {
+        let app_data = scratch("handover").join("app.lifer.desktop");
+        // An older install's library inside the app data folder is guarded the same way.
+        let library = app_data.join("data");
+        std::fs::create_dir_all(&library).unwrap();
+        let lifer = app("app.lifer.desktop", None, this_test());
+        let beaver = app("app.lifer.beaver", Some(42), this_test());
+        assert_eq!(claim_library(&library, &lifer), Ok(()));
+        hand_library_to(&library, &beaver).unwrap();
+        let owner = FamilyApp {
+            pid: None,
+            program: None,
+            ..beaver.clone()
+        };
+        assert_eq!(
+            read::<FamilyApp>(&library.join(OWNER_FILE)),
+            Some(owner.clone())
+        );
+        assert_eq!(claim_library(&library, &lifer), Err(owner));
+        assert_eq!(claim_library(&library, &beaver), Ok(()));
+        // An unplugged library can't be handed over, and isn't made.
+        let gone = app_data.join("unplugged");
+        assert!(hand_library_to(&gone, &beaver).is_err());
+        assert!(!gone.exists());
+        let _ = std::fs::remove_dir_all(app_data.parent().unwrap());
+    }
+
+    #[test]
+    fn a_handover_marker_keeps_the_library_closed() {
+        let app_data = scratch("moved");
+        let library = app_data.join("data");
+        std::fs::create_dir_all(&library).unwrap();
+        let lifer = app("app.lifer.desktop", None, this_test());
+        // Torn or whole, the marker refuses before the owner file is read or written.
+        std::fs::write(app_data.join("handed-over.json"), "{\"to\":").unwrap();
+        assert_eq!(
+            check_owner_in(&app_data, &library, &lifer),
+            Err(MOVED.into())
+        );
+        assert!(!library.join(OWNER_FILE).exists());
+        // An unplugged library drive doesn't get past it either.
+        let unplugged = app_data.join("Archive A");
+        assert_eq!(
+            check_owner_in(&app_data, &unplugged, &lifer),
+            Err(MOVED.into())
+        );
+        // Without one, the check is today's.
+        handover::clear(&app_data).unwrap();
+        assert_eq!(check_owner_in(&app_data, &library, &lifer), Ok(()));
+        assert!(library.join(OWNER_FILE).exists());
+        let _ = std::fs::remove_dir_all(app_data);
     }
 
     #[test]

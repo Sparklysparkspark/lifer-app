@@ -8,6 +8,7 @@ mod editors;
 mod embedded_db;
 mod family;
 mod fsutil;
+mod handover;
 mod local_credential;
 mod local_inference;
 mod menu;
@@ -283,6 +284,7 @@ pub fn run() {
             plugin_install::plugin_handoff_clear,
             family::family_open_other,
             family::family_take_over,
+            handover::handover_use_old_copy,
             menu::set_plugin_menu
         ])
         .setup(|app| {

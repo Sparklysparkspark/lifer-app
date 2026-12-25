@@ -69,6 +69,8 @@ commands.allow = [
   # family.rs: the family page's Open and Quit-and-open buttons; each checks is_bundled_page.
   "family_open_other",
   "family_take_over",
+  # handover.rs: the moved page's Open my library as it was; checks is_bundled_page.
+  "handover_use_old_copy",
   # plugins.rs: companion apps found on this computer, and starting and stopping them; each checks is_app_page.
   "plugins_list",
   "plugin_start",

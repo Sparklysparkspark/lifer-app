@@ -36,8 +36,12 @@ fn normalized(path: &Path) -> PathBuf {
 
 /// What to delete so that every `root` goes, except the `keep` folders and what's in them: a root
 /// with nothing to keep inside goes whole; otherwise each of its entries is handled the same way.
-pub(crate) fn plan(roots: &[PathBuf], keep: &[PathBuf]) -> Vec<PathBuf> {
-    let keep: Vec<PathBuf> = keep.iter().map(|k| normalized(k)).collect();
+/// A library another app of the family owns (`me` is this app's identifier) is kept too.
+pub(crate) fn plan(roots: &[PathBuf], keep: &[PathBuf], me: &str) -> Vec<PathBuf> {
+    let mut keep: Vec<PathBuf> = keep.iter().map(|k| normalized(k)).collect();
+    for root in roots {
+        foreign_libraries(&normalized(root), me, &mut keep);
+    }
     let mut out = Vec::new();
     let mut seen = Vec::new();
     for root in roots {
@@ -49,6 +53,23 @@ pub(crate) fn plan(roots: &[PathBuf], keep: &[PathBuf]) -> Vec<PathBuf> {
         collect(&root, &keep, &mut out);
     }
     out
+}
+
+/// Every folder under `dir` that another app's library-owner file claims, wherever it sits.
+fn foreign_libraries(dir: &Path, me: &str, out: &mut Vec<PathBuf>) {
+    if crate::family::library_owner(dir).is_some_and(|owner| owner != me) {
+        out.push(dir.to_path_buf());
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        // Not through links: they're removed as links, never followed.
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            foreign_libraries(&entry.path(), me, out);
+        }
+    }
 }
 
 fn collect(path: &Path, keep: &[PathBuf], out: &mut Vec<PathBuf>) {
@@ -116,11 +137,19 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
         return Err("Some photos are still waiting to be saved to your library. Connect your library drive and let them finish, then try again.".into());
     }
     // Asked natively as well as on the page, so script in the page alone can't delete anything.
+    let mut message = crate::named(
+        "This deletes Lifer's database on this computer (your collection, captures, albums and settings), along with its thumbnails, downloaded regions and caches, then quits Lifer.\n\nYour photo folders are not touched. Other apps you installed stay installed; each has its own uninstaller. This can't be undone.",
+    );
+    let backups = backup_names(&crate::handover::backups_dir(&app_data));
+    if !backups.is_empty() {
+        message.push_str(&format!(
+            "\n\nYour library backups go too: {}.",
+            backups.join(", ")
+        ));
+    }
     let dialog = app
         .dialog()
-        .message(crate::named(
-            "This deletes Lifer's database on this computer (your collection, captures, albums and settings), along with its thumbnails, downloaded regions and caches, then quits Lifer.\n\nYour photo folders are not touched. Other apps you installed stay installed; each has its own uninstaller. This can't be undone.",
-        ))
+        .message(message)
         .title(crate::named("Remove all Lifer data?"))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -159,8 +188,10 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     // back a saved theme or remembered view after the files go.
     let _ = window.clear_all_browsing_data();
 
-    // Photo libraries stay: the default one (inside app data) and any the user chose.
+    // Photo libraries stay: the default one (inside app data), any the user chose, and one that
+    // moved to another app of the family.
     let mut keep = vec![app_data.join("data")];
+    keep.extend(crate::handover::read(&app_data).map(|m| m.library_folder));
     // Each app owns its manifest (and its own data, wherever it keeps it); Lifer's own records of
     // them go: approvals, grants in the database, downloaded installers and anything cached.
     keep.push(app_data.join("plugins"));
@@ -172,7 +203,7 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     if let Some(home) = &home {
         keep.extend(settings_data_dir(&settings_dir(home).join("settings.json")));
     }
-    let doomed = plan(&roots, &keep);
+    let doomed = plan(&roots, &keep, &app.config().identifier);
 
     // Nothing may hold these files open: running apps, the local server, its database and local
     // matching. Apps go first, while the API can still withdraw their tickets.
@@ -212,6 +243,21 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     Ok(())
 }
 
+/// The library backups a bring-over or Move back set aside, by name.
+fn backup_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| !n.starts_with('.'))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 /// Deletes `path`, a folder entry by entry so one that can't go doesn't stop its siblings, and
 /// adds what couldn't be deleted to `failed`.
 fn remove(path: &Path, failed: &mut Vec<PathBuf>) {
@@ -247,6 +293,8 @@ fn remove_one(path: &Path, failed: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ME: &str = "app.lifer.desktop";
 
     #[test]
     fn removes_only_this_apps_own_settings_folder() {
@@ -285,7 +333,11 @@ mod tests {
         touch(&app_data.join("desktop-config.json"));
         touch(&app_data.join("data").join("Birds").join("heron.jpg"));
 
-        let mut doomed = plan(std::slice::from_ref(&app_data), &[app_data.join("data")]);
+        let mut doomed = plan(
+            std::slice::from_ref(&app_data),
+            &[app_data.join("data")],
+            ME,
+        );
         doomed.sort();
         let app_data = normalized(&app_data);
         assert_eq!(
@@ -309,6 +361,7 @@ mod tests {
         let mut doomed = plan(
             std::slice::from_ref(&cache),
             &[cache.join("odd").join("place").join("photos")],
+            ME,
         );
         doomed.sort();
         let cache = normalized(&cache);
@@ -330,6 +383,7 @@ mod tests {
         let doomed = plan(
             &[app_data.clone(), root.join("never-created")],
             std::slice::from_ref(&library),
+            ME,
         );
         assert_eq!(doomed, vec![normalized(&app_data)]);
         assert!(library.join("a.jpg").exists());
@@ -340,7 +394,7 @@ mod tests {
     fn a_library_that_is_the_root_itself_keeps_the_whole_root() {
         let root = temp("same");
         touch(&root.join("a.jpg"));
-        assert!(plan(std::slice::from_ref(&root), std::slice::from_ref(&root)).is_empty());
+        assert!(plan(std::slice::from_ref(&root), std::slice::from_ref(&root), ME).is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -387,6 +441,7 @@ mod tests {
         let mut doomed = plan(
             std::slice::from_ref(&app_data),
             &[app_data.join("data"), app_data.join("plugins")],
+            ME,
         );
         doomed.sort();
         let app_data = normalized(&app_data);
@@ -397,6 +452,52 @@ mod tests {
                 app_data.join("plugin-approvals.json")
             ]
         );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_library_another_app_owns_is_kept_and_backups_are_listed() {
+        let root = temp("owned");
+        let app_data = root.join(ME);
+        touch(&app_data.join("desktop-config.json"));
+        let old = app_data.join("app-data").join("Old Library");
+        touch(&old.join("library-owner.json"));
+        std::fs::write(
+            old.join("library-owner.json"),
+            r#"{"identifier":"app.lifer.beaver","name":"Beaver","exe":"/x/Beaver"}"#,
+        )
+        .unwrap();
+        touch(&old.join("heron.jpg"));
+        // This app's own library-owner file is no reason to keep a folder no one chose.
+        touch(&app_data.join("Mine").join("library-owner.json"));
+        std::fs::write(
+            app_data.join("Mine").join("library-owner.json"),
+            format!(r#"{{"identifier":"{ME}","name":"Lifer","exe":"/x/Lifer"}}"#),
+        )
+        .unwrap();
+        let backups = crate::handover::backups_dir(&app_data);
+        touch(
+            &backups
+                .join("2026-12-24 Lifer before moving back")
+                .join("PG_VERSION"),
+        );
+
+        let mut doomed = plan(std::slice::from_ref(&app_data), &[], ME);
+        doomed.sort();
+        let app_data = normalized(&app_data);
+        assert_eq!(
+            doomed,
+            vec![
+                app_data.join("Mine"),
+                app_data.join("app-data").join("library-backups"),
+                app_data.join("desktop-config.json")
+            ]
+        );
+        assert_eq!(
+            backup_names(&backups),
+            vec!["2026-12-24 Lifer before moving back".to_string()]
+        );
+        assert!(backup_names(&root.join("none")).is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
