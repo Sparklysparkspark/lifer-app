@@ -397,22 +397,18 @@ export interface ReorganizePlan {
   target: FilingTarget | null;
   /** Its drive isn't connected: the move is queued and the file stays. */
   waiting: boolean;
-  /** It changes root (another drive or folder), which the preview counts. */
-  moves: boolean;
 }
 
 /** What Reorganize does with a managed original of `kind` filed under `root` (null: under none
- *  Lifer knows, so it's filed by its rule): the one decision its preview and its run both make,
- *  so they can't disagree. `bytes` is its size, for the free space checks (0 in the preview). */
+ *  Lifer knows, so it's filed by its rule). `bytes` is its size, for the free space checks. */
 export async function planReorganize(
   userId: string,
   settings: UserFileSettings,
   f: { kind: FilingKind; volumeId: string | null; root: FileRoot | null; bytes: number },
 ): Promise<ReorganizePlan> {
-  if (f.root?.trip) return { target: null, waiting: false, moves: false };
+  if (f.root?.trip) return { target: null, waiting: false };
   const target = await reorganizeTarget(userId, settings, f.kind, f.volumeId, f.bytes);
-  const waiting = isHeld(target.base);
-  return { target, waiting, moves: waiting || !f.root || path.resolve(target.base) !== path.resolve(f.root.dir) };
+  return { target, waiting: isHeld(target.base) };
 }
 
 /** The camera's wall-clock time from the file, which the year folder goes by. Null when

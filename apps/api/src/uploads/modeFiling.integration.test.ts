@@ -288,12 +288,14 @@ describe.skipIf(!url)("filing per mode", () => {
     await setGeneral(await preset("date"));
     const g = await original(await capture("general", null), path.join(lib, "Loose", "IMG_g.jpg"));
     const w = await original(await capture("wildlife", null), path.join(lib, "Loose", "IMG_w.jpg"));
-    expect(await reorganizePreview(USER, "general")).toEqual([]);
+    // Refiling inside the library is a move too: the preview lists exactly what the run moves.
+    expect(await reorganizePreview(USER, "general")).toEqual([{ kind: "edit", to: null, count: 1, waiting: false }]);
     const ctx = { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} };
     const result = await runReorganize(ctx as never, USER, { ...REORGANIZE_IDLE_COUNTS }, undefined, "general");
     expect(result).toMatchObject({ moved: 1, total: 1 });
     expect(await refOf(g)).toBe(path.join(lib, "2026", "2026-03-14", "Adjusted", "IMG_g.jpg"));
     expect(await refOf(w)).toBe(path.join(lib, "Loose", "IMG_w.jpg"));
+    expect(await reorganizePreview(USER, "general")).toEqual([]);
   });
 
   it("inserts a General capture with no species, and a Wildlife one as before", async () => {

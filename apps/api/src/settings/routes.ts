@@ -584,7 +584,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // The moves between drives Reorganize would make, per kind, for its confirmation.
+  // What Reorganize would move, per kind and destination, for its confirmation.
   app.get(
     "/settings/reorganize-originals/preview",
     {

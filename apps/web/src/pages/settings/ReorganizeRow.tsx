@@ -49,7 +49,7 @@ export default function ReorganizeRow({
   const running = !!job.status?.running;
 
   async function start() {
-    // The moves between drives, so a big one isn't a surprise; without them it still asks.
+    // What a run would move, so a big one isn't a surprise; with nothing to move it still asks.
     setChecking(true);
     const moves = await api
       .get("/settings/reorganize-originals/preview")

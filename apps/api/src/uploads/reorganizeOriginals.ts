@@ -21,21 +21,18 @@ import { extractExif, metadataGoesInFile, preserveFileName, readExifTags, readPr
 import { classifyFile } from "./versionGrouping.js";
 import { moveSidecars } from "./sidecarNames.js";
 import {
-  fileRoots,
   isHeld,
   locateManagedOriginal,
   organizedFolderFor,
   planReorganize,
   reorganizeKind,
-  rootOf,
   subjectOf,
   tripFolderSql,
-  type FileRoot,
   type FilingSubject,
   type ManagedFileLocation,
 } from "./managedFolders.js";
 import { followCopies, queueTransfers } from "./filingQueue.js";
-import { resolveChosenVolumeDestination, tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
+import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { syncCaptureXmpSidecarsLogged } from "./xmpSidecarSync.js";
 import { getFileNameTemplate } from "../settings/metadataSettings.js";
 import { captureFacts, nextSeq, renderFileStem, stemPattern, templateValues } from "./templateVars.js";
@@ -144,13 +141,15 @@ function settingsPerMode(userId: string): (mode: Mode) => Promise<UserFileSettin
 }
 
 /** `counts` is the job's live status, updated as files are handled. `mode` limits the run to that
- *  mode's files, each filed by its own mode's rules. */
+ *  mode's files, each filed by its own mode's rules. With `preview`, nothing is written: each file
+ *  the run would move or queue is counted there instead, so the preview is the run itself. */
 export async function runReorganize(
   ctx: JobContext<ReorganizeResult, ReorganizeCounts>,
   userId: string,
   counts: ReorganizeCounts,
   only?: ReorganizeOnly,
   mode?: Mode,
+  preview?: (move: { kind: FilingKind; volumeId: string | null; root: string | null; waiting: boolean }) => void,
 ): Promise<ReorganizeResult> {
   const settingsFor = settingsPerMode(userId);
 
@@ -244,7 +243,10 @@ export async function runReorganize(
         bytes: (await stat(current)).size,
       });
       if (plan.target) {
-        await queueTransfers(pool, userId, original.id, plan.target.transfers);
+        if (preview && plan.waiting) {
+          const t = plan.target.transfers[0];
+          preview({ kind, volumeId: t?.volumeId ?? null, root: t?.folder ?? null, waiting: true });
+        } else if (!preview) await queueTransfers(pool, userId, original.id, plan.target.transfers);
         if (plan.waiting) {
           counts.waiting++;
           bump();
@@ -294,6 +296,13 @@ export async function runReorganize(
       (existsSync(dest) && (await isSameEntry(current, dest)))
     ) {
       counts.skipped++;
+      bump();
+      continue;
+    }
+    if (preview) {
+      const volumeId = volume ? volume.volumeId : location === found ? original.volume_id : null;
+      preview({ kind, volumeId, root: location.root, waiting: false });
+      counts.moved++;
       bump();
       continue;
     }
@@ -466,63 +475,9 @@ async function reorganizeKindOf(
   return reorganizeKind({ kind: o.kind, hasRaw: asks, cameraOriginal: asks && (await cameraOriginal(o, o.path)) });
 }
 
-/** What Reorganize would move to another drive or folder, per kind and destination ("2,140 RAWs
- *  to External SSD"), by the same decision a run makes (planReorganize). Refiling under the same
- *  root isn't counted, nor files a run skips (no species, a drive that isn't connected, held). */
+/** What Reorganize would move, per kind and destination ("2,140 RAWs to External SSD"): a dry
+ *  run of runReorganize, so it lists exactly the files a run moves or queues. */
 export async function reorganizePreview(userId: string, mode?: Mode): Promise<ReorganizePreviewMove[]> {
-  const settingsFor = settingsPerMode(userId);
-  const rows = (
-    await pool.query<{
-      id: string;
-      kind: string;
-      ref: string;
-      volume_id: string | null;
-      volume_relative_path: string | null;
-      camera_original: boolean | null;
-      has_raw: boolean;
-      trip_destination: string | null;
-      domain: Mode;
-    }>(
-      `SELECT o.id, o.kind, o.ref, o.volume_id, o.volume_relative_path, o.camera_original,
-              EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
-              ${tripFolderSql("t", "c.domain")} AS trip_destination, COALESCE(c.domain, 'wildlife') AS domain
-         FROM originals o
-         LEFT JOIN captures_all c ON c.id = o.capture_id AND c.deleted_at IS NULL
-         LEFT JOIN trips t ON t.id = c.trip_id
-         LEFT JOIN species s1 ON s1.id = c.species_id
-         LEFT JOIN species s2 ON s2.id = o.species_id
-        WHERE o.managed AND o.user_id = $1
-          AND (COALESCE(c.domain, 'wildlife') <> 'wildlife' OR COALESCE(s1.scientific_name, s2.scientific_name) IS NOT NULL)
-          AND ($2::text IS NULL OR COALESCE(c.domain, 'wildlife') = $2)`,
-      [userId, mode ?? null],
-    )
-  ).rows;
-  const mounts = new Map<string, string | null>();
-  for (const id of new Set(rows.map((r) => r.volume_id).filter((v): v is string => !!v)))
-    mounts.set(id, (await resolveChosenVolumeDestination(userId, id))?.mountPath ?? null);
-  const limit = createLimiter(8);
-  const groups = new Map<
-    string,
-    { domain: Mode; kind: FilingKind; volumeId: string | null; root: FileRoot | null; count: number }
-  >();
-  await Promise.all(
-    rows.map((r) =>
-      limit(async () => {
-        const mount = r.volume_id ? mounts.get(r.volume_id) : null;
-        if (r.volume_id && (!mount || r.volume_relative_path == null)) return;
-        const file = mount ? `${mount}${r.volume_relative_path}` : r.ref;
-        if (isHeld(file)) return;
-        const settings = await settingsFor(r.domain);
-        const tripDirs = r.trip_destination ? [r.trip_destination] : [];
-        const root = rootOf(file, fileRoots(settings, r.volume_id, mount ?? null, tripDirs));
-        const kind = await reorganizeKindOf(settings, { ...r, path: file });
-        const key = `${r.domain}:${kind}:${r.volume_id}:${root?.dir}:${root?.trip}`;
-        const g = groups.get(key) ?? { domain: r.domain, kind, volumeId: r.volume_id, root, count: 0 };
-        g.count++;
-        groups.set(key, g);
-      }),
-    ),
-  );
   const labels = new Map(
     (
       await pool.query<{ id: string; label: string }>(
@@ -532,20 +487,15 @@ export async function reorganizePreview(userId: string, mode?: Mode): Promise<Re
     ).rows.map((r) => [r.id, r.label]),
   );
   const out = new Map<string, ReorganizePreviewMove>();
-  for (const g of groups.values()) {
-    const plan = await planReorganize(userId, await settingsFor(g.domain), { ...g, bytes: 0 });
-    if (!plan.moves || !plan.target) continue;
-    const { target, waiting } = plan;
-    const toId = waiting ? target.transfers[0]?.volumeId : (target.volume?.volumeId ?? null);
-    const to = toId
-      ? (labels.get(toId) ?? "")
-      : waiting
-        ? path.basename(target.transfers[0]?.folder ?? "")
-        : target.base === ORIGINALS_DIR
-          ? null
-          : path.basename(target.base);
-    const key = `${g.kind}:${to}:${waiting}`;
-    out.set(key, { kind: g.kind, to, waiting, count: (out.get(key)?.count ?? 0) + g.count });
-  }
+  const ctx = { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} };
+  await runReorganize(ctx, userId, { ...REORGANIZE_IDLE_COUNTS }, undefined, mode, (m) => {
+    const to = m.volumeId
+      ? (labels.get(m.volumeId) ?? "")
+      : !m.root || path.resolve(m.root) === path.resolve(ORIGINALS_DIR)
+        ? null
+        : path.basename(m.root);
+    const key = `${m.kind}:${to}:${m.waiting}`;
+    out.set(key, { kind: m.kind, to, waiting: m.waiting, count: (out.get(key)?.count ?? 0) + 1 });
+  });
   return [...out.values()].sort((a, b) => b.count - a.count);
 }
