@@ -13,6 +13,8 @@ import { downloadedTaxaByCountry, usePackIndex } from "../lib/packIndex";
 import { regionsReachableFrom } from "../lib/regionGrouping";
 import { useSettings } from "../hooks/useSettings";
 import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
+import { viewAction } from "../hooks/useViewKeys";
 import { backStateFor } from "../lib/backLabel";
 import { docsUrl } from "../lib/docs";
 import { onAccountReset } from "../lib/resource";
@@ -116,6 +118,14 @@ function pageChord(action: StaticEntry["action"]): string | undefined {
   const n = action.type === "navigate" && !action.state && isTauri() ? pageNumber(action.to) : null;
   return n ? shortcutLabel(`page${n}` as KeyAction) : undefined;
 }
+
+const VIEW_NAME_KEYS = {
+  all: "library.modes.all",
+  wildlife: "library.modes.wildlife",
+  vehicles: "library.modes.vehicles",
+  general: "library.modes.general",
+  sports: "library.modes.sports",
+} as const;
 
 // Labels are i18n keys, translated when the groups are built.
 const ACTIONS: (Omit<StaticEntry, "label" | "sublabel"> & { labelKey: string; sublabelKey?: string })[] = [
@@ -226,6 +236,7 @@ export default function CommandPalette({
   // Species search, recent species, species downloads and other taxa are Wildlife features.
   const modes = useModes();
   const wildlife = modes.includes("wildlife");
+  const { views, setView } = useViewMode();
 
   const [query, setQuery] = useState("");
   const [regionDismissed, setRegionDismissed] = useState(false);
@@ -338,6 +349,18 @@ export default function CommandPalette({
         sublabel: sublabelKey ? t(sublabelKey) : pageChord(entry.action),
       }),
     );
+    // Only when the switcher shows (two or more modes in Beaver).
+    for (const view of views) {
+      const name = t(VIEW_NAME_KEYS[view]);
+      actionEntries.push({
+        id: `action:view:${view}`,
+        label:
+          view === "all" ? t("commandPalette.actions.showAll") : t("commandPalette.actions.showMode", { mode: name }),
+        sublabel: shortcutLabel(viewAction(view)!),
+        keywords: [name, "mode", "view"],
+        action: { type: "view", view },
+      });
+    }
 
     if (!trimmed) {
       return [
@@ -450,6 +473,7 @@ export default function CommandPalette({
     ];
   }, [
     t,
+    views,
     speciesName,
     speciesNameParts,
     trimmed,
@@ -492,6 +516,7 @@ export default function CommandPalette({
     }
     if (trimmed) setRecentQueries(pushRecentQuery(recentQueries, trimmed));
     onClose();
+    if (action.type === "view") return setView(action.view);
     // Like any link: the page it opens can name and return to the one the palette was opened on.
     if (action.type === "navigate") navigate(action.to, { state: action.state ?? backStateFor(location, t) });
     else if (action.type === "inatSearch") onInatSearch?.(action.query, regionId);

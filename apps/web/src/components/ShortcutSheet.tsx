@@ -4,6 +4,7 @@ import Modal from "./Modal";
 import Button from "./Button";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { KEYMAP, matches, shortcutLabels, type KeyAction, type KeyScope, type WidgetAction } from "../lib/keymap";
+import { appBuild } from "../lib/appBuild";
 import { isTauri } from "../lib/tauri";
 import { docsUrl } from "../lib/docs";
 import { openExternal } from "../lib/openExternal";
@@ -75,6 +76,11 @@ export default function ShortcutSheet() {
     rate4Next: t("shortcuts.action.rate4Next"),
     rate5Next: t("shortcuts.action.rate5Next"),
     toggleSidebar: t("shortcuts.action.toggleSidebar"),
+    viewAll: t("shortcuts.action.viewAll"),
+    viewMode1: t("shortcuts.action.viewMode1"),
+    viewMode2: t("shortcuts.action.viewMode2"),
+    viewMode3: t("shortcuts.action.viewMode3"),
+    viewMode4: t("shortcuts.action.viewMode4"),
     page1: t("nav.collection"),
     page2: t("nav.gallery"),
     page3: t("nav.map"),
@@ -125,7 +131,8 @@ export default function ShortcutSheet() {
   }, []);
 
   const actions = (Object.keys(KEYMAP) as (keyof typeof actionNames)[]).filter(
-    (a) => KEYMAP[a].scope !== "widget" && KEYMAP[a].chords.length > 0 && (isTauri() || !KEYMAP[a].desktopOnly),
+    (a) => KEYMAP[a].scope !== "widget" && KEYMAP[a].chords.length > 0 && (isTauri() || !KEYMAP[a].desktopOnly) &&
+      (appBuild() === "beaver" || !KEYMAP[a].beaverOnly),
   );
   return (
     <Modal

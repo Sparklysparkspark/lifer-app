@@ -1,11 +1,13 @@
 import { rawFilterParams, type EditedRawFilter, type RawFilesFilter } from "../photoListFilters";
 import { filterByQuery } from "../searchNormalize";
+import type { View } from "../../modes/registry";
 import type { NamePart } from "../speciesName";
 
 export type PaletteAction =
   | { type: "navigate"; to: string; state?: unknown }
   | { type: "external"; url: string }
   | { type: "setQuery"; query: string }
+  | { type: "view"; view: View }
   // Opens the iNaturalist "any taxa" search once the palette has closed.
   | { type: "inatSearch"; query: string };
 

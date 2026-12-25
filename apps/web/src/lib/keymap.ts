@@ -60,6 +60,11 @@ export type KeyAction =
   | "page3"
   | "page4"
   | "page5"
+  | "viewAll"
+  | "viewMode1"
+  | "viewMode2"
+  | "viewMode3"
+  | "viewMode4"
   | "reviewConfirm"
   | "reviewPick"
   | "reviewNotSure"
@@ -100,6 +105,8 @@ interface Entry {
   mac?: string[];
   // The desktop menu binds it; in a browser the chord belongs to the browser (tabs).
   desktopOnly?: true;
+  // Only Beaver has more than one mode to switch between.
+  beaverOnly?: true;
 }
 
 export const KEYMAP: Record<KeyAction, Entry> = {
@@ -159,6 +166,13 @@ export const KEYMAP: Record<KeyAction, Entry> = {
   page3: { scope: "global", chords: ["Mod+Digit3"], desktopOnly: true },
   page4: { scope: "global", chords: ["Mod+Digit4"], desktopOnly: true },
   page5: { scope: "global", chords: ["Mod+Digit5"], desktopOnly: true },
+  // The view switcher (modes/registry.ts VIEW_ORDER): 0 is All, 1 to 4 the modes in their fixed
+  // order. Mod+Alt keeps clear of the page chords; matchesChord leaves AltGr keyboards alone.
+  viewAll: { scope: "global", chords: ["Mod+Alt+Digit0"], beaverOnly: true },
+  viewMode1: { scope: "global", chords: ["Mod+Alt+Digit1"], beaverOnly: true },
+  viewMode2: { scope: "global", chords: ["Mod+Alt+Digit2"], beaverOnly: true },
+  viewMode3: { scope: "global", chords: ["Mod+Alt+Digit3"], beaverOnly: true },
+  viewMode4: { scope: "global", chords: ["Mod+Alt+Digit4"], beaverOnly: true },
   // The identification review queue (ReviewPage).
   reviewConfirm: { scope: "review", chords: ["Enter"] },
   reviewPick: { scope: "review", chords: ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"] },

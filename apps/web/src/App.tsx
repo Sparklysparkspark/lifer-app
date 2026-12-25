@@ -7,6 +7,7 @@ import { useSettings } from "./hooks/useSettings";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
 import { useRememberViewMode, useViewMode } from "./hooks/useViewMode";
+import { useViewKeys } from "./hooks/useViewKeys";
 import { useLocaleSync } from "./hooks/useLocalePreference";
 import WildlifeOnly from "./components/WildlifeOnly";
 import LoginPage from "./pages/LoginPage";
@@ -216,6 +217,7 @@ function AppLayout() {
   }, [sidebar]);
   // Also sets data-mode on <html> in Beaver, for the view's accent.
   const view = useRememberViewMode();
+  useViewKeys();
   const darkChrome = useDarkChrome();
   const { theme } = useTheme();
   // Dark on <html> too, so portaled dialogs, menus and toasts follow; the saved theme is untouched.

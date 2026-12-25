@@ -11,7 +11,7 @@ Press <kbd>?</kbd> in Lifer to see these in the app. Lifer follows Lightroom's k
 
 Mac keys are shown first. On Windows and Linux, <kbd>Cmd</kbd> (⌘) becomes <kbd>Ctrl</kbd>, <kbd>Option</kbd> (⌥) becomes <kbd>Alt</kbd>, and <kbd>Shift</kbd> (⇧) stays the same.
 
-Keys that work only in the desktop app are marked (desktop app). Letter keys and digits do nothing while you are typing in a field.
+Keys that work only in the desktop app are marked (desktop app), and keys that switch between modes work only in Beaver (Beaver). Letter keys and digits do nothing while you are typing in a field.
 
 ## Everywhere
 
@@ -29,6 +29,11 @@ Keys that work only in the desktop app are marked (desktop app). Letter keys and
 | Go to Map (desktop app)        | `⌘3`  | `Ctrl+3`          |
 | Go to Albums (desktop app)     | `⌘4`  | `Ctrl+4`          |
 | Go to Stats (desktop app)      | `⌘5`  | `Ctrl+5`          |
+| Show All (Beaver)              | `⌥⌘0` | `Ctrl+Alt+0`      |
+| Show Wildlife (Beaver)         | `⌥⌘1` | `Ctrl+Alt+1`      |
+| Show Vehicles (Beaver)         | `⌥⌘2` | `Ctrl+Alt+2`      |
+| Show Sports (Beaver)           | `⌥⌘3` | `Ctrl+Alt+3`      |
+| Show General (Beaver)          | `⌥⌘4` | `Ctrl+Alt+4`      |
 
 ## Gallery
 
@@ -107,13 +112,13 @@ Keys that work only in the desktop app are marked (desktop app). Letter keys and
 
 ## Review identifications
 
-| Action                        | Mac                             | Windows and Linux               |
-| ----------------------------- | ------------------------------- | ------------------------------- |
-| Confirm Lifer's suggestion    | `Enter`                         | `Enter`                         |
-| Choose a suggestion by number | `1` or `2` or `3` or `4` or `5` | `1` or `2` or `3` or `4` or `5` |
-| Not sure, come back later     | `S`                             | `S`                             |
-| Next encounter                | `↓`                             | `↓`                             |
-| Previous encounter            | `↑`                             | `↑`                             |
+| Action                         | Mac                             | Windows and Linux               |
+| ------------------------------ | ------------------------------- | ------------------------------- |
+| Confirm {appName}'s suggestion | `Enter`                         | `Enter`                         |
+| Choose a suggestion by number  | `1` or `2` or `3` or `4` or `5` | `1` or `2` or `3` or `4` or `5` |
+| Not sure, come back later      | `S`                             | `S`                             |
+| Next encounter                 | `↓`                             | `↓`                             |
+| Previous encounter             | `↑`                             | `↑`                             |
 
 ## Map
 

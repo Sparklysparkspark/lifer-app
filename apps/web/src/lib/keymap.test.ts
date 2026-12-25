@@ -36,6 +36,16 @@ describe("keymap", () => {
     expect(matches(altGrS, "toggleSidebar", false)).toBe(false);
     expect(matches(ev({ key: "b", code: "KeyB", ctrlKey: true }), "toggleSidebar", false)).toBe(true);
   });
+  it("switches views on Mod+Alt and a digit, and leaves AltGr and the page chords alone", () => {
+    const press = { key: "¡", code: "Digit1", metaKey: true, altKey: true };
+    expect(matches(ev(press), "viewMode1", true)).toBe(true);
+    expect(matches(ev({ ...press, code: "Digit0" }), "viewAll", true)).toBe(true);
+    expect(matches(ev({ key: "1", code: "Digit1", metaKey: true }), "viewMode1", true)).toBe(false);
+    expect(matches(ev({ key: "1", code: "Digit1", metaKey: true }), "page1", true)).toBe(true);
+    const altGr = ev({ key: "ą", code: "Digit1", ctrlKey: true, altKey: true });
+    Object.defineProperty(altGr, "getModifierState", { value: (m: string) => m === "AltGraph" });
+    expect(matches(altGr, "viewMode1", false)).toBe(false);
+  });
   it("matches letters by character", () => {
     expect(matches(ev({ key: "f", code: "KeyU" }), "fullScreen", false)).toBe(true);
     expect(matches(ev({ key: "F", shiftKey: true }), "fullScreen", false)).toBe(false);
@@ -164,6 +174,6 @@ describe("keymap fingerprint", () => {
     expect(
       fingerprint,
       "The keymap changed: update the copies of it that other apps keep, then this fingerprint.",
-    ).toBe("2e0cf8855bb84a1d");
+    ).toBe("02eec61c63ea33c9");
   });
 });

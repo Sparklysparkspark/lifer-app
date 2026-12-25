@@ -61,6 +61,7 @@ which is the single source of truth: no component listens for its own keys.
 | Close, back, clear selection | Esc | Esc | Dialogs, menus, Lightbox, Compare, Gallery select mode | Platform |
 | Show or hide sidebar | Ctrl+Cmd+S | Ctrl+Alt+S | Desktop menu | macOS Mail and Finder |
 | Pages in sidebar order | Cmd+1 to Cmd+9 | Ctrl+1 to Ctrl+9 | Desktop Go menu, 1 to 6 | Platform (U-07) |
+| Show All, Show a mode (Beaver only, two or more modes on) | Cmd+Opt+0, Cmd+Opt+1 to 4 | Ctrl+Alt+0, Ctrl+Alt+1 to 4 | `viewAll`, `viewMode1` to `viewMode4`; modes in fixed order (Wildlife, Vehicles, Sports, General); ignored with AltGr | Lifer (MOD3-16) |
 | Command palette | Cmd+K | Ctrl+K | Yes | Platform |
 | Find | Cmd+F | Ctrl+F | Desktop menu, opens the palette | Lightroom, platform |
 | Settings | Cmd+, | Ctrl+, | Desktop menu | Platform |

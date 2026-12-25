@@ -53,7 +53,7 @@ export function parseKeymap(text) {
   const body = text.slice(start, text.indexOf("\n};", start));
   const list = (s) => [...s.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1"));
   const re =
-    /(\w+):\s*\{\s*scope:\s*"(\w+)",\s*chords:\s*\[([^\]]*)\](?:,\s*mac:\s*\[([^\]]*)\])?(,\s*desktopOnly:\s*true)?/g;
+    /(\w+):\s*\{\s*scope:\s*"(\w+)",\s*chords:\s*\[([^\]]*)\](?:,\s*mac:\s*\[([^\]]*)\])?(,\s*desktopOnly:\s*true)?(,\s*beaverOnly:\s*true)?/g;
   const found = [...body.matchAll(re)];
   // A new entry shape the pattern misses must fail loudly, not vanish from the page.
   if (found.length !== (body.match(/scope:/g) ?? []).length)
@@ -64,6 +64,7 @@ export function parseKeymap(text) {
     chords: list(m[3]),
     mac: m[4] === undefined ? null : list(m[4]),
     desktopOnly: !!m[5],
+    beaverOnly: !!m[6],
   }));
 }
 
@@ -85,7 +86,7 @@ export function render(entries) {
     "",
     "Mac keys are shown first. On Windows and Linux, <kbd>Cmd</kbd> (⌘) becomes <kbd>Ctrl</kbd>, <kbd>Option</kbd> (⌥) becomes <kbd>Alt</kbd>, and <kbd>Shift</kbd> (⇧) stays the same.",
     "",
-    "Keys that work only in the desktop app are marked (desktop app). Letter keys and digits do nothing while you are typing in a field.",
+    "Keys that work only in the desktop app are marked (desktop app), and keys that switch between modes work only in Beaver (Beaver). Letter keys and digits do nothing while you are typing in a field.",
     "",
   ];
   for (const scope of SCOPES) {
@@ -94,7 +95,9 @@ export function render(entries) {
     lines.push(`## ${en.shortcuts.scope[scope]}`, "", "| Action | Mac | Windows and Linux |", "| --- | --- | --- |");
     for (const e of rows) {
       const cell = (mac) => (mac && e.mac ? e.mac : e.chords).map((c) => `\`${chordLabel(c, mac)}\``).join(" or ");
-      lines.push(`| ${actionName(e.id)}${e.desktopOnly ? " (desktop app)" : ""} | ${cell(true)} | ${cell(false)} |`);
+      lines.push(
+        `| ${actionName(e.id)}${e.desktopOnly ? " (desktop app)" : ""}${e.beaverOnly ? " (Beaver)" : ""} | ${cell(true)} | ${cell(false)} |`,
+      );
     }
     lines.push("");
   }

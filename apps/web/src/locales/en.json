@@ -709,6 +709,8 @@
       "description": "Try a common or scientific name, an eBird code, a place or a trip name."
     },
     "actions": {
+      "showAll": "Show All",
+      "showMode": "Show {mode}",
       "import": "Import photos",
       "gallery": "Gallery",
       "albums": "Albums",
@@ -5605,6 +5607,11 @@
       "rate4Next": "Rate 4 stars and go to the next",
       "rate5Next": "Rate 5 stars and go to the next",
       "toggleSidebar": "Show or hide the sidebar",
+      "viewAll": "Show All",
+      "viewMode1": "Show Wildlife",
+      "viewMode2": "Show Vehicles",
+      "viewMode3": "Show Sports",
+      "viewMode4": "Show General",
       "reviewConfirm": "Confirm {appName}'s suggestion",
       "reviewPick": "Choose a suggestion by number",
       "reviewNotSure": "Not sure, come back later",
