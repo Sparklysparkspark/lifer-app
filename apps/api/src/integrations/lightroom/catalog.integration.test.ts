@@ -100,7 +100,7 @@ describe.skipIf(!url)("readCatalog", () => {
   let capture1: string;
   let capture2: string;
 
-  function build(file: string, extra?: (lr: DatabaseSync) => void) {
+  function build(file: string, extra?: (lr: DatabaseSync) => void, ids = true) {
     const lr = new DatabaseSync(file);
     lr.exec(SCHEMA);
     lr.exec(`
@@ -127,6 +127,7 @@ describe.skipIf(!url)("readCatalog", () => {
       INSERT INTO AgLibraryCollectionImage VALUES (1, 2, 1), (2, 2, 2), (3, 2, 3);
     `);
     extra?.(lr);
+    if (!ids) return lr.close();
     // Lightroom's own ids and touch times, added last so the fixtures' positional inserts stay short.
     lr.exec(`
       ALTER TABLE Adobe_images ADD COLUMN id_global TEXT;
@@ -269,6 +270,19 @@ describe.skipIf(!url)("readCatalog", () => {
       [USER],
     );
     expect(rows.rows).toEqual([{ path: file, keep_in_step: false, events: "Events" }]);
+  });
+
+  it("reads a catalogue without Lightroom's ids or touch times as before, linking nothing", async () => {
+    const file = path.join(dir, "no-ids.lrcat");
+    build(file, undefined, false);
+    const set = await readCatalog(file, USER);
+    expect(set.catalogUuid).toBeNull();
+    expect(set.total).toBe(3);
+    expect(set.photos[0]).toMatchObject({ captureId: capture1, keywords: ["Great Blue Heron"], rating: 5 });
+    expect(set.photos.every((p) => p.lightroom === undefined)).toBe(true);
+    expect(set.inBoth[0].imageUuid).toBeUndefined();
+    const rows = await db.query(`SELECT 1 FROM lightroom_catalogs WHERE user_id = $1 AND path = $2`, [USER, file]);
+    expect(rows.rowCount).toBe(0);
   });
 
   it("matches a photo from any mode, so a general photo's file isn't offered for import again", async () => {

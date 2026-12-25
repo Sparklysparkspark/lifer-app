@@ -31,7 +31,7 @@ const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the 
 
 interface ImageRow {
   id: number;
-  uuid: string;
+  uuid: string | null;
   touchTime: number | null;
   rating: number | null;
   pick: number | null;
@@ -97,6 +97,14 @@ async function openReadOnly(file: string): Promise<{ db: DatabaseSync; cleanup: 
     throw err;
   }
 }
+
+// An older or odd catalogue may lack a table or column a newer read uses; that read is skipped, never the rest.
+const hasTable = (db: DatabaseSync, table: string) =>
+  !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table);
+const columnOr = (db: DatabaseSync, table: string, column: string, alias = table) =>
+  (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)
+    ? `${alias}.${column}`
+    : "NULL";
 
 async function* rowsOf<T>(db: DatabaseSync, sql: string): AsyncGenerator<T> {
   let n = 0;
@@ -582,10 +590,10 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     };
 
     // Keywords: each photo's names and their paths through the hierarchy.
-    const keywords = new Map<number, { name: string; parent: number | null; uuid: string }>();
-    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null; uuid: string }>(
+    const keywords = new Map<number, { name: string; parent: number | null; uuid: string | null }>();
+    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null; uuid: string | null }>(
       db,
-      `SELECT id_local AS id, name, parent, id_global AS uuid FROM AgLibraryKeyword`,
+      `SELECT id_local AS id, name, parent, ${columnOr(db, "AgLibraryKeyword", "id_global")} AS uuid FROM AgLibraryKeyword`,
     ))
       if (k.name) keywords.set(k.id, { name: k.name, parent: k.parent, uuid: k.uuid });
     const keywordPath = (id: number): string => {
@@ -617,7 +625,8 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     // Virtual copies share their master's file and are left out.
     for await (const row of rowsOf<ImageRow>(
       db,
-      `SELECT i.id_local AS id, i.id_global AS uuid, i.touchTime, i.rating, i.pick, i.colorLabels AS label, i.captureTime,
+      `SELECT i.id_local AS id, ${columnOr(db, "Adobe_images", "id_global", "i")} AS uuid,
+              ${columnOr(db, "Adobe_images", "touchTime", "i")} AS touchTime, i.rating, i.pick, i.colorLabels AS label, i.captureTime,
               f.baseName, f.extension, fo.pathFromRoot, r.absolutePath,
               ex.gpsLatitude AS lat, ex.gpsLongitude AS lon, ip.caption
        FROM Adobe_images i
@@ -641,7 +650,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         inBoth.push({
           ...fileOf(found.lifer),
           kind,
-          imageUuid: row.uuid,
+          ...(row.uuid && { imageUuid: row.uuid }),
           lrPath: filePath,
           catalogPath: ownPath,
           managed: found.lifer.managed,
@@ -665,12 +674,14 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         lat: row.lat ?? null,
         lon: row.lon ?? null,
         takenAt: row.captureTime,
-        lightroom: {
-          imageUuid: row.uuid,
-          catalogPath: ownPath,
-          touchedAt: touchedAt(row.touchTime),
-          keywordUuids: tags.flatMap((id) => (keywords.has(id) ? [keywords.get(id)!.uuid] : [])),
-        },
+        ...(row.uuid && {
+          lightroom: {
+            imageUuid: row.uuid,
+            catalogPath: ownPath,
+            touchedAt: touchedAt(row.touchTime),
+            keywordUuids: tags.flatMap((id) => keywords.get(id)?.uuid ?? []),
+          },
+        }),
         current: match
           ? { rating: match.rating, flag: match.flag, lat: match.lat, lon: match.lon, tags: match.tags }
           : null,
@@ -738,6 +749,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
 
 /** The catalogue's own id, with its sync row made the first time a read finds it. */
 async function rememberCatalog(db: DatabaseSync, userId: string, file: string): Promise<string | null> {
+  if (!hasTable(db, "Adobe_variablesTable")) return null;
   const row = db.prepare(`SELECT value FROM Adobe_variablesTable WHERE name = 'Adobe_DBID'`).get() as
     { value: string | null } | undefined;
   const uuid = row?.value?.trim() || null;
