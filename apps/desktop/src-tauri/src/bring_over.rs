@@ -1985,7 +1985,13 @@ mod tests {
             pg_major: 18,
         };
         let rewrite = Rewrite::new(&job, Some(&job.source.join("data")));
-        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        // Joined part by part so the values use this system's separator, as stored paths do.
+        let s = |p: &str| {
+            p.split('/')
+                .fold(dir.to_path_buf(), |acc, part| acc.join(part))
+                .to_string_lossy()
+                .into_owned()
+        };
         assert_eq!(
             rewrite.apply(&s("app.lifer.desktop/app-data/thumb/1.webp")),
             s("app.lifer.beaver/app-data/thumb/1.webp")
