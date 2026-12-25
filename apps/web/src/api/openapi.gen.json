@@ -21779,6 +21779,320 @@
         }
       }
     },
+    "/library/merge": {
+      "post": {
+        "summary": "POST /library/merge",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sourceUrl", "sourceSecretsDir", "sourceAppData"],
+                "properties": {
+                  "sourceUrl": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                  "sourceSecretsDir": { "type": "string", "minLength": 1, "maxLength": 4000 },
+                  "sourceAppData": { "type": "string", "minLength": 1, "maxLength": 4000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /library/merge",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result",
+                    "summary"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "added",
+                                "alreadyThere",
+                                "keptBoth",
+                                "reconnect",
+                                "dropped",
+                                "secretsDropped",
+                                "finishedAt",
+                                "undoneAt"
+                              ],
+                              "properties": {
+                                "added": { "type": "integer" },
+                                "alreadyThere": { "type": "integer" },
+                                "keptBoth": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["kind", "name"],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          { "type": "string", "const": "album" },
+                                          { "type": "string", "const": "trip" }
+                                        ]
+                                      },
+                                      "name": { "type": "string" }
+                                    }
+                                  }
+                                },
+                                "reconnect": { "type": "array", "items": { "type": "string" } },
+                                "dropped": { "type": "integer" },
+                                "secretsDropped": { "type": "integer" },
+                                "finishedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "undoneAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                              }
+                            },
+                            { "type": "null" }
+                          ]
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "summary": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "added",
+                            "alreadyThere",
+                            "keptBoth",
+                            "reconnect",
+                            "dropped",
+                            "secretsDropped",
+                            "finishedAt",
+                            "undoneAt"
+                          ],
+                          "properties": {
+                            "added": { "type": "integer" },
+                            "alreadyThere": { "type": "integer" },
+                            "keptBoth": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["kind", "name"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      { "type": "string", "const": "album" },
+                                      { "type": "string", "const": "trip" }
+                                    ]
+                                  },
+                                  "name": { "type": "string" }
+                                }
+                              }
+                            },
+                            "reconnect": { "type": "array", "items": { "type": "string" } },
+                            "dropped": { "type": "integer" },
+                            "secretsDropped": { "type": "integer" },
+                            "finishedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "undoneAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/merge/cancel": {
+      "post": {
+        "summary": "POST /library/merge/cancel",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/merge/decisions": {
+      "get": {
+        "summary": "GET /library/merge/decisions",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "action", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 40 } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 500 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "table", "action", "rowKey", "sourceKey", "detail"],
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "table": { "type": "string" },
+                          "action": { "type": "string" },
+                          "rowKey": { "anyOf": [{}, { "type": "null" }] },
+                          "sourceKey": { "anyOf": [{}, { "type": "null" }] },
+                          "detail": { "anyOf": [{}, { "type": "null" }] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/merge/undo": {
+      "post": {
+        "summary": "POST /library/merge/undo",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/reimport": {
       "post": {
         "summary": "POST /library/reimport",
