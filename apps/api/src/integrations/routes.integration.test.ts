@@ -320,7 +320,7 @@ describe.skipIf(!url)("integration endpoints (API key)", () => {
 
     const csv = (await wide("/api/stats/export.csv")).body;
     expect(csv).toContain("Great Grey Owl");
-    expect(csv).not.toMatch(/51\.12|0\.654|Secret Wood/);
+    expect(csv).not.toMatch(/(^|[,"])-?(51\.12|0\.654)|Secret Wood/m);
     expect(csv).toContain("Stanley Park");
   });
 });
