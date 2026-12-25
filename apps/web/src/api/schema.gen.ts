@@ -51,6 +51,14 @@ export interface paths {
                     dateTo?: string;
                     /** @description Only photos with this tag */
                     tag?: string[];
+                    /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                    facet?: string[];
+                    /** @description Only photos in this Sports event */
+                    event?: string[];
+                    /** @description Only photos in an event of this Sports season */
+                    season?: string[];
+                    /** @description Only photos in an event of this sport */
+                    sport?: string[];
                     /** @description Only photos with this place name */
                     place?: string[];
                     /** @description Only photos of this life stage */
@@ -280,6 +288,14 @@ export interface paths {
                 /** @description Taken on or before (YYYY-MM-DD) */
                 dateTo?: string;
                 tag?: string[] | string;
+                /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                facet?: string[];
+                /** @description Only photos in this Sports event */
+                event?: string[];
+                /** @description Only photos in an event of this Sports season */
+                season?: string[];
+                /** @description Only photos in an event of this sport */
+                sport?: string[];
                 place?: string[] | string;
                 /** @description Only photos of this life stage */
                 lifeStage?: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult")[];
@@ -455,6 +471,14 @@ export interface paths {
                   dateTo?: string;
                   /** @description Only photos with this tag */
                   tag?: string[];
+                  /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                  facet?: string[];
+                  /** @description Only photos in this Sports event */
+                  event?: string[];
+                  /** @description Only photos in an event of this Sports season */
+                  season?: string[];
+                  /** @description Only photos in an event of this sport */
+                  sport?: string[];
                   /** @description Only photos with this place name */
                   place?: string[];
                   /** @description Only photos of this life stage */
@@ -693,6 +717,14 @@ export interface paths {
                   dateTo?: string;
                   /** @description Only photos with this tag */
                   tag?: string[];
+                  /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                  facet?: string[];
+                  /** @description Only photos in this Sports event */
+                  event?: string[];
+                  /** @description Only photos in an event of this Sports season */
+                  season?: string[];
+                  /** @description Only photos in an event of this sport */
+                  sport?: string[];
                   /** @description Only photos with this place name */
                   place?: string[];
                   /** @description Only photos of this life stage */
@@ -1103,6 +1135,14 @@ export interface paths {
                 /** @description Taken on or before (YYYY-MM-DD) */
                 dateTo?: string;
                 tag?: string[] | string;
+                /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                facet?: string[];
+                /** @description Only photos in this Sports event */
+                event?: string[];
+                /** @description Only photos in an event of this Sports season */
+                season?: string[];
+                /** @description Only photos in an event of this sport */
+                sport?: string[];
                 place?: string[] | string;
                 /** @description Only photos of this life stage */
                 lifeStage?: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult")[];
@@ -1278,6 +1318,14 @@ export interface paths {
                   dateTo?: string;
                   /** @description Only photos with this tag */
                   tag?: string[];
+                  /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                  facet?: string[];
+                  /** @description Only photos in this Sports event */
+                  event?: string[];
+                  /** @description Only photos in an event of this Sports season */
+                  season?: string[];
+                  /** @description Only photos in an event of this sport */
+                  sport?: string[];
                   /** @description Only photos with this place name */
                   place?: string[];
                   /** @description Only photos of this life stage */
@@ -2838,6 +2886,14 @@ export interface paths {
                     dateTo?: string;
                     /** @description Only photos with this tag */
                     tag?: string[];
+                    /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                    facet?: string[];
+                    /** @description Only photos in this Sports event */
+                    event?: string[];
+                    /** @description Only photos in an event of this Sports season */
+                    season?: string[];
+                    /** @description Only photos in an event of this sport */
+                    sport?: string[];
                     /** @description Only photos with this place name */
                     place?: string[];
                     /** @description Only photos of this life stage */
@@ -13257,6 +13313,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -13843,6 +13907,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -14012,6 +14084,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -14219,6 +14299,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -14390,6 +14478,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -14546,6 +14642,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -14767,6 +14871,14 @@ export interface paths {
           dateTo?: string;
           /** @description Only photos with this tag */
           tag?: string[];
+          /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+          facet?: string[];
+          /** @description Only photos in this Sports event */
+          event?: string[];
+          /** @description Only photos in an event of this Sports season */
+          season?: string[];
+          /** @description Only photos in an event of this sport */
+          sport?: string[];
           /** @description Only photos with this place name */
           place?: string[];
           /** @description Only photos of this life stage */
@@ -15333,6 +15445,101 @@ export interface paths {
         };
       };
     };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/gallery/sports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The Sports events, seasons, sports and Team, Player and Number tags in the library, with photo counts
+     * @description Each choice's `value` is what GET /gallery's `event`, `season`, `sport` or `facet` filter takes. Empty when the view has no Sports.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              event: {
+                value: string;
+                label: string;
+                count: number;
+                /** @description A season's sport */
+                sport?: string;
+              }[];
+              season: {
+                value: string;
+                label: string;
+                count: number;
+                /** @description A season's sport */
+                sport?: string;
+              }[];
+              sport: {
+                value: string;
+                label: string;
+                count: number;
+                /** @description A season's sport */
+                sport?: string;
+              }[];
+              facet: {
+                value: string;
+                label: string;
+                count: number;
+                /** @description A season's sport */
+                sport?: string;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the gallery.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -30500,6 +30707,14 @@ export interface paths {
                     dateTo?: string;
                     /** @description Only photos with this tag */
                     tag?: string[];
+                    /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                    facet?: string[];
+                    /** @description Only photos in this Sports event */
+                    event?: string[];
+                    /** @description Only photos in an event of this Sports season */
+                    season?: string[];
+                    /** @description Only photos in an event of this sport */
+                    sport?: string[];
                     /** @description Only photos with this place name */
                     place?: string[];
                     /** @description Only photos of this life stage */
@@ -30713,6 +30928,14 @@ export interface paths {
                   /** @description Taken on or before (YYYY-MM-DD) */
                   dateTo?: string;
                   tag?: string[] | string;
+                  /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                  facet?: string[];
+                  /** @description Only photos in this Sports event */
+                  event?: string[];
+                  /** @description Only photos in an event of this Sports season */
+                  season?: string[];
+                  /** @description Only photos in an event of this sport */
+                  sport?: string[];
                   place?: string[] | string;
                   /** @description Only photos of this life stage */
                   lifeStage?: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult")[];
@@ -30886,6 +31109,14 @@ export interface paths {
                     dateTo?: string;
                     /** @description Only photos with this tag */
                     tag?: string[];
+                    /** @description Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given */
+                    facet?: string[];
+                    /** @description Only photos in this Sports event */
+                    event?: string[];
+                    /** @description Only photos in an event of this Sports season */
+                    season?: string[];
+                    /** @description Only photos in an event of this sport */
+                    sport?: string[];
                     /** @description Only photos with this place name */
                     place?: string[];
                     /** @description Only photos of this life stage */

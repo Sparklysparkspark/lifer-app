@@ -106,6 +106,34 @@
                                         "description": "Only photos with this tag",
                                         "maxItems": 500
                                       },
+                                      "facet": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                          "maxLength": 300
+                                        },
+                                        "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                        "maxItems": 500
+                                      },
+                                      "event": {
+                                        "type": "array",
+                                        "items": { "type": "string", "format": "uuid" },
+                                        "description": "Only photos in this Sports event",
+                                        "maxItems": 500
+                                      },
+                                      "season": {
+                                        "type": "array",
+                                        "items": { "type": "string", "format": "uuid" },
+                                        "description": "Only photos in an event of this Sports season",
+                                        "maxItems": 500
+                                      },
+                                      "sport": {
+                                        "type": "array",
+                                        "items": { "type": "string", "maxLength": 500 },
+                                        "description": "Only photos in an event of this sport",
+                                        "maxItems": 500
+                                      },
                                       "place": {
                                         "type": "array",
                                         "items": { "type": "string", "maxLength": 500 },
@@ -408,6 +436,34 @@
                               { "type": "string" }
                             ]
                           },
+                          "facet": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                              "maxLength": 300
+                            },
+                            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                            "maxItems": 500
+                          },
+                          "event": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only photos in this Sports event",
+                            "maxItems": 500
+                          },
+                          "season": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only photos in an event of this Sports season",
+                            "maxItems": 500
+                          },
+                          "sport": {
+                            "type": "array",
+                            "items": { "type": "string", "maxLength": 500 },
+                            "description": "Only photos in an event of this sport",
+                            "maxItems": 500
+                          },
                           "place": {
                             "anyOf": [
                               { "type": "array", "items": { "type": "string" }, "maxItems": 500 },
@@ -644,6 +700,34 @@
                                   "type": "array",
                                   "items": { "type": "string" },
                                   "description": "Only photos with this tag",
+                                  "maxItems": 500
+                                },
+                                "facet": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                    "maxLength": 300
+                                  },
+                                  "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                  "maxItems": 500
+                                },
+                                "event": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in this Sports event",
+                                  "maxItems": 500
+                                },
+                                "season": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in an event of this Sports season",
+                                  "maxItems": 500
+                                },
+                                "sport": {
+                                  "type": "array",
+                                  "items": { "type": "string", "maxLength": 500 },
+                                  "description": "Only photos in an event of this sport",
                                   "maxItems": 500
                                 },
                                 "place": {
@@ -940,6 +1024,34 @@
                                   "type": "array",
                                   "items": { "type": "string" },
                                   "description": "Only photos with this tag",
+                                  "maxItems": 500
+                                },
+                                "facet": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                    "maxLength": 300
+                                  },
+                                  "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                  "maxItems": 500
+                                },
+                                "event": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in this Sports event",
+                                  "maxItems": 500
+                                },
+                                "season": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in an event of this Sports season",
+                                  "maxItems": 500
+                                },
+                                "sport": {
+                                  "type": "array",
+                                  "items": { "type": "string", "maxLength": 500 },
+                                  "description": "Only photos in an event of this sport",
                                   "maxItems": 500
                                 },
                                 "place": {
@@ -1566,6 +1678,34 @@
                               { "type": "string" }
                             ]
                           },
+                          "facet": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                              "maxLength": 300
+                            },
+                            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                            "maxItems": 500
+                          },
+                          "event": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only photos in this Sports event",
+                            "maxItems": 500
+                          },
+                          "season": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only photos in an event of this Sports season",
+                            "maxItems": 500
+                          },
+                          "sport": {
+                            "type": "array",
+                            "items": { "type": "string", "maxLength": 500 },
+                            "description": "Only photos in an event of this sport",
+                            "maxItems": 500
+                          },
                           "place": {
                             "anyOf": [
                               { "type": "array", "items": { "type": "string" }, "maxItems": 500 },
@@ -1802,6 +1942,34 @@
                                   "type": "array",
                                   "items": { "type": "string" },
                                   "description": "Only photos with this tag",
+                                  "maxItems": 500
+                                },
+                                "facet": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                    "maxLength": 300
+                                  },
+                                  "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                  "maxItems": 500
+                                },
+                                "event": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in this Sports event",
+                                  "maxItems": 500
+                                },
+                                "season": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in an event of this Sports season",
+                                  "maxItems": 500
+                                },
+                                "sport": {
+                                  "type": "array",
+                                  "items": { "type": "string", "maxLength": 500 },
+                                  "description": "Only photos in an event of this sport",
                                   "maxItems": 500
                                 },
                                 "place": {
@@ -3470,6 +3638,34 @@
                                     "type": "array",
                                     "items": { "type": "string" },
                                     "description": "Only photos with this tag",
+                                    "maxItems": 500
+                                  },
+                                  "facet": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                      "maxLength": 300
+                                    },
+                                    "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                    "maxItems": 500
+                                  },
+                                  "event": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in this Sports event",
+                                    "maxItems": 500
+                                  },
+                                  "season": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in an event of this Sports season",
+                                    "maxItems": 500
+                                  },
+                                  "sport": {
+                                    "type": "array",
+                                    "items": { "type": "string", "maxLength": 500 },
+                                    "description": "Only photos in an event of this sport",
                                     "maxItems": 500
                                   },
                                   "place": {
@@ -12363,6 +12559,42 @@
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
           },
           {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
+          },
+          {
             "name": "place",
             "in": "query",
             "required": false,
@@ -13316,6 +13548,42 @@
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
           },
           {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
+          },
+          {
             "name": "place",
             "in": "query",
             "required": false,
@@ -13702,6 +13970,42 @@
             "required": false,
             "description": "Only photos with this tag",
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
+          },
+          {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
           },
           {
             "name": "place",
@@ -14182,6 +14486,42 @@
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
           },
           {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
+          },
+          {
             "name": "place",
             "in": "query",
             "required": false,
@@ -14596,6 +14936,42 @@
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
           },
           {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
+          },
+          {
             "name": "place",
             "in": "query",
             "required": false,
@@ -14966,6 +15342,42 @@
             "required": false,
             "description": "Only photos with this tag",
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
+          },
+          {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
           },
           {
             "name": "place",
@@ -15374,6 +15786,42 @@
             "required": false,
             "description": "Only photos with this tag",
             "schema": { "type": "array", "items": { "type": "string" }, "maxItems": 500 }
+          },
+          {
+            "name": "facet",
+            "in": "query",
+            "required": false,
+            "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                "maxLength": 300
+              },
+              "maxItems": 500
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in this Sports event",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this Sports season",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
+            "name": "sport",
+            "in": "query",
+            "required": false,
+            "description": "Only photos in an event of this sport",
+            "schema": { "type": "array", "items": { "type": "string", "maxLength": 500 }, "maxItems": 500 }
           },
           {
             "name": "place",
@@ -16390,6 +16838,95 @@
           },
           "401": {
             "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/gallery/sports": {
+      "get": {
+        "summary": "The Sports events, seasons, sports and Team, Player and Number tags in the library, with photo counts",
+        "description": "Each choice's `value` is what GET /gallery's `event`, `season`, `sport` or `facet` filter takes. Empty when the view has no Sports.",
+        "tags": ["gallery"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "gallery.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["event", "season", "sport", "facet"],
+                  "properties": {
+                    "event": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["value", "label", "count"],
+                        "properties": {
+                          "value": { "type": "string" },
+                          "label": { "type": "string" },
+                          "count": { "type": "integer" },
+                          "sport": { "type": "string", "description": "A season's sport" }
+                        }
+                      }
+                    },
+                    "season": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["value", "label", "count"],
+                        "properties": {
+                          "value": { "type": "string" },
+                          "label": { "type": "string" },
+                          "count": { "type": "integer" },
+                          "sport": { "type": "string", "description": "A season's sport" }
+                        }
+                      }
+                    },
+                    "sport": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["value", "label", "count"],
+                        "properties": {
+                          "value": { "type": "string" },
+                          "label": { "type": "string" },
+                          "count": { "type": "integer" },
+                          "sport": { "type": "string", "description": "A season's sport" }
+                        }
+                      }
+                    },
+                    "facet": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["value", "label", "count"],
+                        "properties": {
+                          "value": { "type": "string" },
+                          "label": { "type": "string" },
+                          "count": { "type": "integer" },
+                          "sport": { "type": "string", "description": "A season's sport" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the gallery.read scope",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {
@@ -28613,6 +29150,34 @@
                                     "description": "Only photos with this tag",
                                     "maxItems": 500
                                   },
+                                  "facet": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                      "maxLength": 300
+                                    },
+                                    "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                    "maxItems": 500
+                                  },
+                                  "event": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in this Sports event",
+                                    "maxItems": 500
+                                  },
+                                  "season": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in an event of this Sports season",
+                                    "maxItems": 500
+                                  },
+                                  "sport": {
+                                    "type": "array",
+                                    "items": { "type": "string", "maxLength": 500 },
+                                    "description": "Only photos in an event of this sport",
+                                    "maxItems": 500
+                                  },
                                   "place": {
                                     "type": "array",
                                     "items": { "type": "string", "maxLength": 500 },
@@ -28896,6 +29461,34 @@
                                     { "type": "string" }
                                   ]
                                 },
+                                "facet": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                    "maxLength": 300
+                                  },
+                                  "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                  "maxItems": 500
+                                },
+                                "event": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in this Sports event",
+                                  "maxItems": 500
+                                },
+                                "season": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only photos in an event of this Sports season",
+                                  "maxItems": 500
+                                },
+                                "sport": {
+                                  "type": "array",
+                                  "items": { "type": "string", "maxLength": 500 },
+                                  "description": "Only photos in an event of this sport",
+                                  "maxItems": 500
+                                },
                                 "place": {
                                   "anyOf": [
                                     { "type": "array", "items": { "type": "string" }, "maxItems": 500 },
@@ -29143,6 +29736,34 @@
                                     "type": "array",
                                     "items": { "type": "string" },
                                     "description": "Only photos with this tag",
+                                    "maxItems": 500
+                                  },
+                                  "facet": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(Event|Team|Player|Number|Car|Make|Model|Class)\\|.",
+                                      "maxLength": 300
+                                    },
+                                    "description": "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+                                    "maxItems": 500
+                                  },
+                                  "event": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in this Sports event",
+                                    "maxItems": 500
+                                  },
+                                  "season": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only photos in an event of this Sports season",
+                                    "maxItems": 500
+                                  },
+                                  "sport": {
+                                    "type": "array",
+                                    "items": { "type": "string", "maxLength": 500 },
+                                    "description": "Only photos in an event of this sport",
                                     "maxItems": 500
                                   },
                                   "place": {
