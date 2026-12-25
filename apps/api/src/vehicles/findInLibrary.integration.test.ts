@@ -128,10 +128,12 @@ describe.skipIf(!url)("finding vehicle photos already in the library", () => {
     h.gate = new Promise((r) => (release = r));
     expect((await post("")).statusCode).toBe(202);
     expect((await post("")).statusCode).toBe(409);
-    const started = Date.now();
+    const { pool } = await import("@lifer/core/db.js");
+    const queries = vi.spyOn(pool, "query");
     release();
     await find.vehicleScanSettled();
-    const took = Date.now() - started;
+    const asked = queries.mock.calls.length;
+    queries.mockRestore();
     const body = await get();
     expect(body.scan).toMatchObject({ running: false, processed: COUNT, total: COUNT, error: null });
     expect(body.scan.scannedAt).not.toBeNull();
@@ -143,8 +145,8 @@ describe.skipIf(!url)("finding vehicle photos already in the library", () => {
       [USER],
     );
     expect(domains.rows).toEqual([{ domain: "general", n: COUNT }]);
-    // Stored vectors only: thousands of photos in well under a second or two.
-    expect(took).toBeLessThan(5000);
+    // Stored vectors read a page at a time: a few queries per page, never one per photo.
+    expect(asked).toBeLessThanOrEqual(5 * (Math.ceil(COUNT / find.SCAN_PAGE) + 1));
   }, 60_000);
 
   it("reads only new photos or new vectors on the next scan", async () => {
