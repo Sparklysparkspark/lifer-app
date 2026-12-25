@@ -3480,7 +3480,6 @@
     "library": {
       "pages": {
         "archived": "Archived species",
-        "otherModes": "{count, plural, one {# photo} other {# photos}} in other modes are kept. Open them in Beaver.",
         "hidden": "Hidden species",
         "trash": "Trash",
         "tags": "Tags",
@@ -3489,6 +3488,7 @@
       },
       "location": "Location",
       "manage": "Manage",
+      "otherModes": "{count, plural, one {# photo} other {# photos}} in other modes are kept. Open them in Beaver.",
       "watched": {
         "title": "Watched folders",
         "label": "Import new photos automatically",
