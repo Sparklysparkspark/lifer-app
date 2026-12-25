@@ -4,6 +4,15 @@ import { useAnchoredPosition } from "../hooks/useAnchoredPosition";
 import { matches } from "../lib/keymap";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./Button";
+import { parseFacetTag } from "@lifer/shared";
+import i18n from "../i18n";
+import { facetLabel } from "../pages/vehicles/axes";
+
+/** A tag as it reads: a facet tag as "Team: Riverside Lions", a plain tag as stored. Player isn't "Driver" here. */
+const tagLabel = (tag: string) => {
+  const f = parseFacetTag(tag);
+  return f ? `${f.facet === "Player" ? i18n.t("ui.tags.player") : facetLabel(f.facet)}: ${f.value}` : tag;
+};
 
 /** A suggestion that adds several tags at once (a Sports roster player). */
 export interface TagSuggestion {
@@ -68,7 +77,7 @@ export default function TagEditor({
       ? existingTags.filter((x) => x.toLowerCase().includes(draft.trim().toLowerCase()) && !tags.includes(x))
       : []
   ).slice(0, 6);
-  const suggestions: TagSuggestion[] = [...rich, ...plain.map((x) => ({ key: x, label: x, tags: [x] }))];
+  const suggestions: TagSuggestion[] = [...rich, ...plain.map((x) => ({ key: x, label: tagLabel(x), tags: [x] }))];
   const listOpen = suggestionsOpen && suggestions.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -92,16 +101,16 @@ export default function TagEditor({
         {tags.map((tag) => (
           <span
             key={tag}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-footnote ${
+            className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-footnote ${
               dark ? "border-white/30 bg-white/10 text-white" : "border-line bg-surface-muted text-ink"
             }`}
           >
-            {tag}
+            <span className="min-w-0 break-words">{tagLabel(tag)}</span>
             <IconButton
               tone="plain"
               onClick={() => onChange(tags.filter((other) => other !== tag))}
               className={`h-4! min-w-4! ${dark ? "text-white/70! hover:text-white!" : ""}`}
-              aria-label={t("ui.tags.remove", { tag })}
+              aria-label={t("ui.tags.remove", { tag: tagLabel(tag) })}
             >
               ×
             </IconButton>
