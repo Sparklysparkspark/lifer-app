@@ -52814,6 +52814,39 @@
         }
       }
     },
+    "/sports/schedule/cancel": {
+      "post": {
+        "summary": "POST /sports/schedule/cancel",
+        "tags": ["sports"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["cancelled"],
+                  "properties": { "cancelled": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/sports/schedule/import": {
       "post": {
         "summary": "POST /sports/schedule/import",
@@ -61131,6 +61164,15 @@
                           "type": "object",
                           "required": ["applied", "skipped"],
                           "properties": { "applied": { "type": "integer" }, "skipped": { "type": "integer" } }
+                        },
+                        "notReady": {
+                          "type": "object",
+                          "required": ["albumCaptures", "albumExclusions", "eventTeams"],
+                          "properties": {
+                            "albumCaptures": { "type": "array", "items": { "type": "string" } },
+                            "albumExclusions": { "type": "array", "items": { "type": "string" } },
+                            "eventTeams": { "type": "array", "items": { "type": "string" } }
+                          }
                         },
                         "deleted": {
                           "type": "integer",
