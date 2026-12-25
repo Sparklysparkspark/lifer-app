@@ -24,6 +24,7 @@ import IgnoredPhotos from "./review/IgnoredPhotos";
 import LightroomFolders from "../components/LightroomFolders";
 import ReviewFolders from "./review/ReviewFolders";
 import SetAsideItem from "./review/SetAsideItem";
+import VehicleCandidates from "./review/VehicleCandidates";
 import {
   fileNameOf,
   folderOf,
@@ -610,6 +611,7 @@ export default function ReviewPage() {
     return (
       <main className="space-y-section p-page">
         {header}
+        <VehicleCandidates />
         <EmptyState
           title={t("review.emptyTitle")}
           description={
@@ -655,6 +657,7 @@ export default function ReviewPage() {
   return (
     <main className="flex min-h-0 flex-1 flex-col space-y-section p-page">
       {header}
+      <VehicleCandidates />
       <div className="flex min-h-0 flex-1 flex-col gap-6 md:flex-row">
         <nav aria-label={t("review.listLabel")} className="max-h-64 shrink-0 overflow-y-auto md:max-h-none md:w-72">
           {sections.map(({ s, items }) => (

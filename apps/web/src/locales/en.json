@@ -5924,6 +5924,25 @@
       "more": "{count, plural, one {# more photo} other {# more photos}} after these",
       "keys": "1 to 5 choose, {compare} compares, {notSure} skips. Photo {position} of {total}."
     },
+    "vehicles": {
+      "title": "Possibly vehicles",
+      "find": "Find vehicle photos already in your library.",
+      "look": "Look",
+      "noneFound": "No vehicle photos found among your General photos.",
+      "lookAgain": "Look again",
+      "looking": "Looking for vehicle photos: {processed, number} of {total, plural, one {# photo} other {# photos}}",
+      "lookFailed": "Couldn't start looking for vehicle photos",
+      "cancelFailed": "Couldn't stop looking for vehicle photos",
+      "found": "{count, plural, one {# photo looks} other {# photos look}} like a vehicle.",
+      "review": "Review",
+      "shown": "The first {shown} of {count, plural, one {# photo} other {# photos}}",
+      "move": "Move {count, plural, one {# photo} other {# photos}} to {mode}",
+      "dismiss": "Not vehicles",
+      "dismissed": "{count, plural, one {# photo} other {# photos}} won't be suggested again",
+      "dismissFailed": "Couldn't hide those photos",
+      "setAside": "{count, plural, one {# photo left out as not wildlife looks} other {# photos left out as not wildlife look}} like a vehicle.",
+      "addSetAside": "Add as Vehicle photos"
+    },
     "folders": {
       "open": "Folders",
       "title": "Folders",
