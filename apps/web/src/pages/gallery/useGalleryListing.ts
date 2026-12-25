@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, apiPath } from "../../api/client";
+import { withViewMode } from "../../api/viewMode";
 import { useLatest } from "../../hooks/useLatest";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
@@ -27,6 +28,9 @@ function listingParams(query: GalleryQuery, allVersions = false): URLSearchParam
   if (query.startAt && query.sortBy === "newest" && !query.searchQuery) params.set("startAt", query.startAt);
   return params;
 }
+
+// A listing's key in firstPages: each view keeps its own.
+const listingKey = (params: URLSearchParams) => withViewMode(`/gallery?${params}`);
 
 // Select all and downloads act on photos, never on the versions listed beside them.
 function photoParams(params: URLSearchParams | null): URLSearchParams {
@@ -94,7 +98,7 @@ export function useGalleryListing({
     sortBy,
   } = query;
   const [kept] = useState(() =>
-    searchQuery ? undefined : firstPages.get(listingParams(query, allVersions).toString()),
+    searchQuery ? undefined : firstPages.get(listingKey(listingParams(query, allVersions))),
   );
   const [items, setItems] = useState<GalleryItem[] | null>(kept?.items ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -120,7 +124,7 @@ export function useGalleryListing({
   const requestAbortRef = useRef<AbortController | null>(null);
   // The listing the shown items belong to, kept in firstPages with every change (more pages,
   // edits) so coming back never shows a removed photo. Null while a new listing loads.
-  const [shownKey, setShownKey] = useState<string | null>(kept ? listingParams(query, allVersions).toString() : null);
+  const [shownKey, setShownKey] = useState<string | null>(kept ? listingKey(listingParams(query, allVersions)) : null);
   useEffect(() => {
     const key = shownKey;
     if (!key || !items) return;
@@ -201,7 +205,7 @@ export function useGalleryListing({
     }
 
     listingParamsRef.current = params;
-    const key = params.toString();
+    const key = listingKey(params);
     const pageParams = new URLSearchParams(params);
     pageParams.set("limit", String(keepCount > PAGE_SIZE ? CATCH_UP_PAGE_SIZE : PAGE_SIZE));
     api

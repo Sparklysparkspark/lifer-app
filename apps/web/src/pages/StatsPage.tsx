@@ -8,7 +8,7 @@ import { LoadingScreen } from "../components/LoadingScreen";
 import Button from "../components/Button";
 import FormMessage from "../components/FormMessage";
 import { useSettings } from "../hooks/useSettings";
-import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
 import { usePersistedState } from "../hooks/usePersistedState";
 import { buttonClasses } from "../lib/buttonClasses";
 import { backStateFor } from "../lib/backLabel";
@@ -77,7 +77,8 @@ export default function StatsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const speciesName = usePhotoName();
-  const wildlife = useModes().includes("wildlife");
+  // Species stats read Wildlife whatever the view, so they show only in it.
+  const wildlife = useViewMode().view === "wildlife";
   const [filter, setFilter] = useState<PhotoFilter>("all");
   // Matches the rest of the app, which shows RAW-only photos by default.
   const [includeRaw, setIncludeRaw] = usePersistedState("stats.includeRaw", true);

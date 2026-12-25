@@ -10,6 +10,7 @@ export default function Pill({
   size = "md",
   wrap = false,
   fullName,
+  title,
   className,
 }: {
   active: boolean;
@@ -21,6 +22,8 @@ export default function Pill({
   wrap?: boolean;
   /** The full text for the tooltip when the label is cut; defaults to a plain-text label. */
   fullName?: string;
+  /** Names a pill that shows only a symbol: its accessible name and tooltip. */
+  title?: string;
   className?: string;
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -30,7 +33,7 @@ export default function Pill({
     const el = labelRef.current;
     setCut(!!el && !wrap && el.scrollWidth > el.clientWidth);
   }, [children, wrap]);
-  const tooltip = useTooltip(cut && name ? { label: name } : undefined);
+  const tooltip = useTooltip(title ? { label: title } : cut && name ? { label: name } : undefined);
   // One height for every toolbar control (Button sm, Select, the search box).
   const sizeClasses = `${wrap ? "min-h-8 py-1 text-left" : "h-8"} ${size === "sm" ? "px-2.5" : "px-3"} text-footnote font-medium`;
   return (
@@ -39,6 +42,7 @@ export default function Pill({
         type="button"
         onClick={onClick}
         aria-pressed={active}
+        aria-label={title}
         {...tooltip.props}
         className={`inline-flex min-w-0 max-w-full items-center justify-center rounded-control border transition-colors ${sizeClasses} ${
           active

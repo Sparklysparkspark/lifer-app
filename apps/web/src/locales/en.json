@@ -2098,7 +2098,8 @@
     "stats": "Stats",
     "trip": "Trip",
     "trips": "Trips",
-    "library": "Library"
+    "library": "Library",
+    "view": "View"
   },
   "offlinePacks": {
     "allTaxa": "All species",
@@ -6321,6 +6322,7 @@
   },
   "library": {
     "modes": {
+      "all": "All",
       "wildlife": "Wildlife",
       "vehicles": "Vehicles",
       "general": "General",

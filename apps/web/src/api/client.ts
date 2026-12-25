@@ -3,6 +3,7 @@ import { MAX_RATE_LIMIT_WAITS, waitForRateLimit } from "../lib/rateLimitWait";
 import { userMessage } from "../lib/userMessage";
 import { noteAnswer, taggedAnswer } from "./answers";
 import type { paths } from "./schema.gen";
+import { withViewMode } from "./viewMode";
 
 const BASE = "/api";
 
@@ -58,13 +59,14 @@ function withTimeout(caller: AbortSignal | null | undefined): AbortSignal {
   return both.signal;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(asked: string, options: RequestInit = {}): Promise<T> {
+  const isGet = (options.method ?? "GET") === "GET";
+  const path = isGet ? withViewMode(asked) : asked;
   // Only claim JSON when there is a body: Fastify rejects an empty body with a JSON content-type.
   const isJsonBody = typeof options.body === "string";
   const headers = new Headers(options.headers);
   headers.set("x-lifer-client", CLIENT_HEADER["x-lifer-client"]);
   if (isJsonBody && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const isGet = (options.method ?? "GET") === "GET";
   const kept = isGet && !headers.has("If-None-Match") ? taggedAnswer(path) : null;
   if (kept) headers.set("If-None-Match", kept.etag);
   const signal = isGet ? withTimeout(options.signal) : options.signal;

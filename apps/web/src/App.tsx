@@ -6,6 +6,7 @@ import { appBuild } from "./lib/appBuild";
 import { useSettings } from "./hooks/useSettings";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
+import { useRememberViewMode, useViewMode } from "./hooks/useViewMode";
 import { useLocaleSync } from "./hooks/useLocalePreference";
 import WildlifeOnly from "./components/WildlifeOnly";
 import LoginPage from "./pages/LoginPage";
@@ -113,9 +114,9 @@ function usePreloadPages() {
   }, [wildlife]);
 }
 
-// Where the app opens: the collection with Wildlife on, else the gallery.
+// Where the app opens: the collection in Wildlife, else the gallery.
 function Home() {
-  const wildlife = useModes().includes("wildlife");
+  const wildlife = useViewMode().view === "wildlife";
   const { settings } = useSettings(appBuild() === "beaver");
   // Beaver asks what you photograph before showing anything.
   if (appBuild() === "beaver" && !settings) return null;
@@ -213,6 +214,8 @@ function AppLayout() {
     document.documentElement.toggleAttribute("data-sidebar-layout", sidebar);
     return () => document.documentElement.removeAttribute("data-sidebar-layout");
   }, [sidebar]);
+  // Also sets data-mode on <html> in Beaver, for the view's accent.
+  const view = useRememberViewMode();
   const darkChrome = useDarkChrome();
   const { theme } = useTheme();
   // Dark on <html> too, so portaled dialogs, menus and toasts follow; the saved theme is untouched.
@@ -225,8 +228,9 @@ function AppLayout() {
       root.classList.toggle("dark", theme === "dark");
     };
   }, [darkChrome, theme]);
+  // Keyed by the view, so a switch opens the page afresh with that view's own kept answers.
   const page = (
-    <CrashBoundary resetKey={pathname}>
+    <CrashBoundary key={view} resetKey={pathname}>
       <Suspense fallback={<PageLoading />}>
         <Outlet />
       </Suspense>

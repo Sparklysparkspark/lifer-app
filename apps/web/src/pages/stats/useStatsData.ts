@@ -1,4 +1,4 @@
-import { useModes } from "../../hooks/useModes";
+import { useViewMode } from "../../hooks/useViewMode";
 import { useMemo, useState } from "react";
 import { apiPath, type ApiResponse } from "../../api/client";
 import { useApiResource, useApiRoute } from "../../lib/resource";
@@ -19,7 +19,8 @@ const EMPTY_PORTFOLIO: SpeciesPortfolioResponse = { species: [] };
 // a page opened again starts from the last answers while it refetches (useApiResource).
 // The timeline always covers every date; a picked range narrows the main stats.
 export function useStatsData(filter: PhotoFilter, includeRaw = true, range: MonthRange | null = null) {
-  const wildlife = useModes().includes("wildlife");
+  // Species stats read Wildlife whatever the view, so they show only in it.
+  const wildlife = useViewMode().view === "wildlife";
   const keepers = { filter: wildlife ? filter : ("all" as const), ...(includeRaw ? {} : { includeRaw: "0" as const }) };
   const main = useApiResource<StatsResponse>(apiPath("/stats", {}, { ...keepers, ...range }));
   // A new filter keeps the last stats up until its own answer lands.

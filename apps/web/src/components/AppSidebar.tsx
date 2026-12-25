@@ -10,7 +10,8 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useCommandPalette } from "../hooks/useCommandPalette";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
-import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
+import { VIEWS, type NavItem } from "../modes/registry";
 import { useInatStatus } from "../hooks/useInatStatus";
 import { useReviewCount } from "../hooks/useReviewCount";
 import { formatNumber } from "../lib/format";
@@ -31,6 +32,7 @@ import { StatusTrayDock } from "./StatusTray";
 import { Logo } from "./Logo";
 import { IconButton } from "./Button";
 import Menu, { MenuItem, MenuPanel } from "./Menu";
+import SegmentedControl from "./SegmentedControl";
 
 const WIDE = "(min-width: 768px)";
 
@@ -336,6 +338,33 @@ export function SuggestedLinks() {
   );
 }
 
+/** Which main pages the current view lists. */
+export function useNavItems(): Record<NavItem, boolean> {
+  const { view } = useViewMode();
+  const items = VIEWS[view]?.items ?? VIEWS.general!.items;
+  return Object.fromEntries(items.map((i) => [i, true])) as Record<NavItem, boolean>;
+}
+
+/** All and each mode that's on, shown once two or more modes are on (Beaver only). */
+export function ModeSwitcher() {
+  const { t } = useTranslation();
+  const { view, views, setView } = useViewMode();
+  if (views.length === 0) return null;
+  return (
+    <SegmentedControl
+      label={t("nav.view")}
+      value={view}
+      onChange={setView}
+      collapse
+      options={views.map((v) => ({
+        value: v,
+        label: t(VIEWS[v]!.label),
+        icon: <Icon d={ICONS[VIEWS[v]!.symbol]} />,
+      }))}
+    />
+  );
+}
+
 export function AppSidebar() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
@@ -344,7 +373,7 @@ export function AppSidebar() {
   const { pathname, search } = useLocation();
   const onMap = new URLSearchParams(search).get("view") === "map";
   const reviewCount = useReviewCount();
-  const wildlife = useModes().includes("wildlife");
+  const show = useNavItems();
 
   async function signOut() {
     await logout();
@@ -361,13 +390,18 @@ export function AppSidebar() {
           <Logo variant="wordmark" className="h-6 w-auto" />
         </Link>
       </div>
+      <div className="px-2 pb-3 empty:hidden">
+        <ModeSwitcher />
+      </div>
       <nav aria-label={t("nav.main")} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         <div className="flex flex-col gap-0.5">
-          {wildlife && <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />}
+          {show.collection && (
+            <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
+          )}
           <SidebarLink
             to="/gallery"
-            icon={wildlife ? ICONS.gallery : ICONS.library}
-            label={t(wildlife ? "nav.gallery" : "nav.library")}
+            icon={show.gallery ? ICONS.gallery : ICONS.library}
+            label={t(show.gallery ? "nav.gallery" : "nav.library")}
             tour="gallery"
             isOn={pathname.startsWith("/gallery") && !onMap}
           />
@@ -389,13 +423,13 @@ export function AppSidebar() {
           />
           <SidebarLink to="/stats" icon={ICONS.stats} label={t("nav.stats")} tour="stats" preload={StatsPage.preload} />
           {/* Only while photos wait, but it stays put while you work through the queue. */}
-          {wildlife && (reviewCount > 0 || pathname.startsWith("/review")) && (
+          {show.review && (reviewCount > 0 || pathname.startsWith("/review")) && (
             <SidebarLink to="/review" icon={ICONS.review} label={t("nav.review")} count={reviewCount} tour="review" />
           )}
         </div>
         {/* Services and apps beside Lifer's own pages; the divider goes when none is showing. */}
         <div className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5 empty:hidden">
-          {wildlife && inat?.available && (
+          {show.inaturalist && inat?.available && (
             <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />
           )}
           <PluginLinks />
@@ -436,9 +470,9 @@ function usePageTitle(): string {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const plugins = usePlugins();
-  const wildlife = useModes().includes("wildlife");
+  const show = useNavItems();
   const titles: Array<[string, string]> = [
-    ["/gallery", t(wildlife ? "nav.gallery" : "nav.library")],
+    ["/gallery", t(show.gallery ? "nav.gallery" : "nav.library")],
     ["/albums", t("nav.albums")],
     ["/trips", t("nav.albums")],
     ["/stats", t("nav.stats")],

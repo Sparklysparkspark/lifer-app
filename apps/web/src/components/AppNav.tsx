@@ -8,7 +8,10 @@ import UpdatesBanner from "./UpdatesBanner";
 import { openLocalLibrary } from "../lib/desktopConnection";
 import { isTauri } from "../lib/tauri";
 import { useInatStatus } from "../hooks/useInatStatus";
-import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
+import { VIEWS, type View } from "../modes/registry";
+import { ModeSwitcher, useNavItems } from "./AppSidebar";
+import Select from "./Select";
 import { useReviewCount } from "../hooks/useReviewCount";
 import { formatNumber } from "../lib/format";
 import { pluginIdFromPath } from "../lib/plugins";
@@ -30,8 +33,9 @@ export default function AppNav() {
   const onGallery = location.pathname.startsWith("/gallery");
   const onMap = new URLSearchParams(location.search).get("view") === "map";
   const reviewCount = useReviewCount();
-  // Collection, Review and iNaturalist are Wildlife's, as in AppSidebar; without it "/" is the Gallery.
-  const wildlife = useModes().includes("wildlife");
+  // The view's pages, as in AppSidebar: Collection and iNaturalist are Wildlife's; without it "/" is the Gallery.
+  const show = useNavItems();
+  const { view, views, setView } = useViewMode();
 
   // In the desktop app, signing out of a server goes back to the library on this computer.
   async function signOut() {
@@ -45,15 +49,32 @@ export default function AppNav() {
         <div className="shrink-0">
           <Link
             to="/"
-            aria-label={t(wildlife ? "nav.collection" : "nav.library")}
+            aria-label={t(show.collection ? "nav.collection" : "nav.library")}
             className="rounded-control transition-opacity hover:opacity-80"
           >
             <Logo variant="wordmark" className="h-7 w-auto" />
           </Link>
         </div>
+        {views.length > 0 && (
+          <div className="min-w-0 max-w-full">
+            <div className="hidden sm:block">
+              <ModeSwitcher />
+            </div>
+            {/* A narrow window has no room for the segments: the same choice as a menu. */}
+            <div className="sm:hidden">
+              <Select label={t("nav.view")} value={view} onChange={(e) => setView(e.target.value as View)}>
+                {views.map((v) => (
+                  <option key={v} value={v}>
+                    {t(VIEWS[v]!.label)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        )}
         <nav className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
           {/* `end`: only the Collection itself, not every page under "/". */}
-          {wildlife && (
+          {show.collection && (
             <NavLink to="/" end className={linkClass} data-tour="collection">
               {t("nav.collection")}
             </NavLink>
@@ -65,7 +86,7 @@ export default function AppNav() {
             data-tour="gallery"
             className={() => linkClass({ isActive: onGallery && !onMap })}
           >
-            {t(wildlife ? "nav.gallery" : "nav.library")}
+            {t(show.gallery ? "nav.gallery" : "nav.library")}
           </NavLink>
           <NavLink
             to="/gallery?view=map"
@@ -87,13 +108,13 @@ export default function AppNav() {
           <NavLink to="/stats" state={from} className={linkClass} data-tour="stats">
             {t("nav.stats")}
           </NavLink>
-          {wildlife && (reviewCount > 0 || location.pathname.startsWith("/review")) && (
+          {show.review && (reviewCount > 0 || location.pathname.startsWith("/review")) && (
             <NavLink to="/review" state={from} className={linkClass} data-tour="review">
               {t("nav.review")}
               {reviewCount > 0 && <span className="ml-1.5 tabular-nums text-muted">{formatNumber(reviewCount)}</span>}
             </NavLink>
           )}
-          {wildlife && inat?.available && (
+          {show.inaturalist && inat?.available && (
             <NavLink to="/inaturalist" state={from} className={linkClass}>
               {t("nav.inaturalist")}
             </NavLink>

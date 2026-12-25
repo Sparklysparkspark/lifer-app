@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { answerSize, forgetTaggedAnswers } from "../api/answers";
+import { withViewMode } from "../api/viewMode";
 import { api, type ApiPath, type ApiResponse, type ApiRoute } from "../api/client";
 import { useLatest } from "../hooks/useLatest";
 import { ignore } from "./ignore";
@@ -190,16 +191,17 @@ function remember(path: string, data: unknown): void {
 const warming = new Map<string, Promise<unknown>>();
 /** Fetches a plain GET path into the kept answers (a card hovered), so opening it draws at once. */
 export function prefetchApiResource(path: string): Promise<void> {
-  if (recent.has(path) || warming.has(path)) return Promise.resolve();
+  const key = withViewMode(path);
+  if (recent.has(key) || warming.has(key)) return Promise.resolve();
   const request = api.get(path);
-  warming.set(path, request);
+  warming.set(key, request);
   return request
-    .then((data) => remember(path, data), ignore(`Couldn't prefetch ${path}`))
-    .finally(() => warming.delete(path));
+    .then((data) => remember(key, data), ignore(`Couldn't prefetch ${path}`))
+    .finally(() => warming.delete(key));
 }
 
 const getJson = <T>(path: string, signal: AbortSignal) =>
-  (warming.get(path) as Promise<T> | undefined) ?? api.get<T>(path, { signal });
+  (warming.get(withViewMode(path)) as Promise<T> | undefined) ?? api.get<T>(path, { signal });
 
 const idle = (run: () => void): (() => void) => {
   if (typeof requestIdleCallback === "function") {
@@ -245,7 +247,7 @@ export function useApiResource<T>(
   fetcher: (path: string, signal: AbortSignal) => Promise<T> = getJson,
 ): ApiResource<T> {
   const cached = (p: string | null) =>
-    p !== null && fetcher === getJson ? ((recent.get(p) as T | undefined) ?? null) : null;
+    p !== null && fetcher === getJson ? ((recent.get(withViewMode(p)) as T | undefined) ?? null) : null;
   const [state, setState] = useState<{ path: string | null; data: T | null; error: unknown }>(() => ({
     path,
     data: cached(path),
@@ -268,7 +270,7 @@ export function useApiResource<T>(
       return fetcherRef.current(target, mine.signal).then(
         (data) => {
           if (mine.signal.aborted) return;
-          if (keepRef.current) remember(target, data);
+          if (keepRef.current) remember(withViewMode(target), data);
           setState({ path: target, data, error: null });
         },
         (error) => {
@@ -297,7 +299,7 @@ export function useApiResource<T>(
     (update: (prev: T | null) => T | null) =>
       setState((prev) => {
         const data = update(prev.data);
-        if (keepRef.current && prev.path !== null && data !== null) remember(prev.path, data);
+        if (keepRef.current && prev.path !== null && data !== null) remember(withViewMode(prev.path), data);
         return { ...prev, data };
       }),
     [keepRef],
