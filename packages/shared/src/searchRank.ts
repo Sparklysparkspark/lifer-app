@@ -282,7 +282,7 @@ async function pictureScores<R extends SearchRow>(
 }
 
 /** The score a clear match needs: a minimum, and within reach of the best. */
-function matchCutoff(scored: Array<{ score: number | null }>): number {
+export function matchCutoff(scored: Array<{ score: number | null }>): number {
   const top = Math.max(0, ...scored.map((s) => s.score ?? 0));
   return Math.max(CONTENT_MATCH_MIN, top * CONTENT_MARGIN_RELATIVE);
 }

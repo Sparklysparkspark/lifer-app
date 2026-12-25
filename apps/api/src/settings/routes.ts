@@ -37,6 +37,8 @@ import {
   ReorganizeOutcome,
   ReorganizePreview,
   Settings,
+  VehicleKind as VehicleKindSchema,
+  VehiclePreset as VehiclePresetSchema,
 } from "./responses.js";
 import {
   FILING_KINDS,
@@ -45,6 +47,8 @@ import {
   type FilingKind,
   type FilingRules as Rules,
   type Mode,
+  type VehicleKind,
+  type VehiclePreset,
 } from "@lifer/shared";
 import { getUserFileSettings, levelAllowed, parseFilingRule } from "../lib/userFileSettings.js";
 import { userModes } from "../lib/modes.js";
@@ -153,11 +157,15 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       tips_seen: string[];
       locale: string | null;
       modes_chosen: boolean;
+      vehicle_kinds: VehicleKind[];
+      vehicle_preset: VehiclePreset;
     }>(
-      `SELECT hide_obscure_species, species_suggest_enabled, any_taxa_search_enabled, technical_diving, species_naming_styles, tips_enabled, tips_seen, locale, modes_changed_at IS NOT NULL AS modes_chosen FROM users WHERE id = $1`,
+      `SELECT hide_obscure_species, species_suggest_enabled, any_taxa_search_enabled, technical_diving, species_naming_styles, tips_enabled, tips_seen, locale, modes_changed_at IS NOT NULL AS modes_chosen,
+              vehicle_kinds, vehicle_preset FROM users WHERE id = $1`,
       [request.user!.id],
     );
     const others = (await userModes(request.user!.id)).filter((m) => m !== "wildlife");
+    const vehicles = others.includes("vehicles") && res.rows[0];
     return {
       filingRules: (await getUserFileSettings(request.user!.id)).rules,
       hideObscureSpecies: res.rows[0]?.hide_obscure_species ?? true,
@@ -190,8 +198,36 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
           await Promise.all(others.map(async (m) => [m, (await getUserFileSettings(request.user!.id, m)).rules])),
         ),
       }),
+      ...(vehicles && { vehicleKinds: vehicles.vehicle_kinds, vehiclePreset: vehicles.vehicle_preset }),
     };
   });
+
+  // Vehicles: the kinds shown and the preset behind the default grouping.
+  const VehicleChoices = Type.Object({
+    vehicleKinds: Type.Array(VehicleKindSchema, { minItems: 1, uniqueItems: true }),
+    vehiclePreset: VehiclePresetSchema,
+  });
+  app.put(
+    "/settings/vehicles",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(VehicleChoices.properties, { additionalProperties: false }),
+        response: replies(VehicleChoices),
+      },
+    },
+    async (request, reply) => {
+      if (!(await userModes(request.user!.id)).includes("vehicles"))
+        return reply.code(404).send({ error: "Not found" });
+      const { vehicleKinds, vehiclePreset } = request.body;
+      await pool.query(`UPDATE users SET vehicle_kinds = $1, vehicle_preset = $2 WHERE id = $3`, [
+        vehicleKinds,
+        vehiclePreset,
+        request.user!.id,
+      ]);
+      return { vehicleKinds, vehiclePreset };
+    },
+  );
 
   // Where each kind of file is filed, for Wildlife or the given mode. Only new imports follow it;
   // existing files move only via the explicit "Reorganize".

@@ -2,7 +2,7 @@
 // type the web app's calls; fields not listed still pass through.
 import { Type } from "typebox";
 import { LoadProgress, Nullable, Open, Uuid, jobStatusFields } from "../lib/schema.js";
-import { FILING_KINDS, MODES } from "@lifer/shared";
+import { FILING_KINDS, MODES, VEHICLE_KINDS, VEHICLE_PRESETS } from "@lifer/shared";
 import { SpeciesNameDisplay } from "./speciesNameDisplay.js";
 
 /** Folder levels, outermost first (packages/shared/src/folderLayout.ts LayoutLevel). */
@@ -117,6 +117,10 @@ export const DetectedFiling = Type.Object({
   complete: Type.Boolean({ description: "False when the file cap or time budget cut the read short" }),
 });
 
+export const VehicleKind = Type.Enum([...VEHICLE_KINDS]);
+// Each preset picks the default grouping on the Vehicles page; everything stays changeable.
+export const VehiclePreset = Type.Enum([...VEHICLE_PRESETS]);
+
 // SettingsResponse in @lifer/shared settings.ts.
 export const Settings = Open({
   filingRules: FilingRules,
@@ -144,6 +148,8 @@ export const Settings = Open({
   modes: Type.Array(Type.Enum([...MODES]), { description: "The modes this account has on" }),
   modesChosen: Type.Boolean({ description: "Whether the person has ever picked their modes" }),
   modeFilingRules: Type.Optional(ModeFilingRules),
+  vehicleKinds: Type.Optional(Type.Array(VehicleKind, { description: "Only with Vehicles on" })),
+  vehiclePreset: Type.Optional(VehiclePreset),
 });
 
 /** A background job's status whose `result` isn't described. */

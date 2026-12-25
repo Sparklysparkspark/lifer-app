@@ -6,6 +6,9 @@
 // the handler check below.
 export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/uploads/skipped",
+  "/api/vehicles/groups",
+  "/api/vehicles/photos",
+  "/api/vehicles/catalog",
   "/api/imports/jobs",
   "/api/imports/jobs/:id/files",
   "/api/uploads/source-folders",

@@ -7,6 +7,7 @@ import { IdParams, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../li
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { capturesFor, viewModes } from "../lib/modes.js";
 import { FACET_TAG_SQL_RE, USER_SOURCE } from "./tagSources.js";
+import { linkSubjectsFromTags } from "../vehicles/subjectTags.js";
 
 const Tags = Type.Array(Type.String());
 
@@ -81,6 +82,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (!capture) return reply.code(404).send({ error: "Capture not found" });
 
       await syncCaptureXmpSidecarsLogged(userId, captureId);
+      await linkSubjectsFromTags(userId, [captureId]);
       return { tags: capture.tags };
     },
   );
@@ -130,6 +132,10 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
         userId,
         res.rows.map((r) => r.id),
         request.log,
+      );
+      await linkSubjectsFromTags(
+        userId,
+        res.rows.map((r) => r.id),
       );
       return { ok: true, updated: res.rowCount ?? 0 };
     },
