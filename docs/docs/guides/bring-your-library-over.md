@@ -1,6 +1,6 @@
 ---
 title: Bring your Lifer library over
-description: Move your Lifer library into Beaver: what moves, what stays, how long it takes, the backup, Move back, and what to do if it stops.
+description: "Move your Lifer library into Beaver: what moves, what stays, how long it takes, the backup, Move back, and what to do if it stops."
 ---
 
 # Bring your Lifer library over
