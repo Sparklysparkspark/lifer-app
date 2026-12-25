@@ -119,9 +119,9 @@ export default function TagEditor({
             }}
             onFocus={() => setSuggestionsOpen(true)}
             onKeyDown={(e) => {
-              if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              if (listOpen && (matches(e, "listNext") || matches(e, "listPrevious"))) {
                 e.preventDefault();
-                const step = e.key === "ArrowDown" ? 1 : -1;
+                const step = matches(e, "listNext") ? 1 : -1;
                 setActive((i) => Math.max(-1, Math.min(suggestions.length - 1, i + step)));
               } else if (matches(e, "confirm")) {
                 e.preventDefault();

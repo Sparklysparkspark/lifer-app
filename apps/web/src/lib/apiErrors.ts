@@ -59,6 +59,8 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   bad_file: "errors.api.bad_file",
   name_taken: "errors.api.name_taken",
   number_taken: "errors.api.number_taken",
+  duplicate_number: "errors.api.duplicate_number",
+  bad_value: "errors.api.bad_value",
   pick_team: "errors.api.pick_team",
   no_species: "errors.api.no_species",
   not_in_lifer: "errors.api.not_in_lifer",

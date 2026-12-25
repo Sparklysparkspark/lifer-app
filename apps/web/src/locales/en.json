@@ -817,6 +817,8 @@
       "bad_file": "That file can't be read as a roster.",
       "name_taken": "That name is already used.",
       "number_taken": "Another player already wears that number.",
+      "duplicate_number": "A number is on the list twice.",
+      "bad_value": "A value can't contain | or control characters.",
       "pick_team": "The file names more than one team. Pick one first.",
       "no_species": "Give this photo a species in {appName} first.",
       "not_in_lifer": "{appName} doesn't have this photo.",
