@@ -228,6 +228,58 @@ describe.skipIf(!url)("identify routes", () => {
     }
   });
 
+  it("names the players in a Sports photo it holds, names only, and leaves them out with Sports off", async () => {
+    const { forgetModes } = await import("../lib/modes.js");
+    const ref = path.join(scratchDir, "games", "IMG_0001.jpg");
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, fingerprint, taken_at, domain, identification_state, tags)
+       VALUES ($1, 'identify-sports', '2026-05-01T07:30:00Z', 'sports', 'confirmed', $2) RETURNING id`,
+      [USER, ["Player|Sam Lee", "Team|Lions", "Player|Ana Ruiz"]],
+    );
+    await db.query(
+      `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, $2, 'jpeg', 'path', $3, false, 'identify-sports', 1)`,
+      [USER, c.rows[0].id, ref],
+    );
+    try {
+      expect((await post("identify", { path: photoPath })).json()).not.toHaveProperty("players");
+
+      await db.query(`UPDATE users SET modes = '{sports}' WHERE id = $1`, [USER]);
+      forgetModes();
+      fake.ready = false;
+      fake.calls = [];
+      // Lightroom's file at another place is the same photo by name and time.
+      const sportsOnly = await post("identify", { path: photoPath, takenAt: "2026-05-01T07:30:00" });
+      expect([sportsOnly.statusCode, sportsOnly.json()]).toEqual([
+        200,
+        {
+          suggestions: [],
+          notWildlife: null,
+          inLifer: null,
+          regionId: null,
+          takenAt: null,
+          players: [{ name: "Sam Lee" }, { name: "Ana Ruiz" }],
+        },
+      ]);
+      expect(fake.calls).toEqual([]);
+
+      await db.query(`UPDATE users SET modes = '{wildlife,sports}' WHERE id = $1`, [USER]);
+      forgetModes();
+      fake.ready = true;
+      const both = (await post("identify", { path: photoPath, takenAt: "2026-05-01T07:30:00" })).json();
+      expect(both.suggestions).toHaveLength(2);
+      expect(both.players).toEqual([{ name: "Sam Lee" }, { name: "Ana Ruiz" }]);
+      // Another file name: no photo of the app's, no players.
+      const other = path.join(scratchDir, "lightroom", "IMG_0002.jpg");
+      writeFileSync(other, await sharp(photoPath).toBuffer());
+      expect((await post("identify", { path: other })).json().players).toEqual([]);
+    } finally {
+      await db.query(`UPDATE users SET modes = '{wildlife}' WHERE id = $1`, [USER]);
+      forgetModes();
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [c.rows[0].id]);
+    }
+  });
+
   it("ranks an uploaded copy and keeps nothing", async () => {
     const { uploadTmpDir } = await import("../uploads/common.js");
     const tmp = uploadTmpDir();

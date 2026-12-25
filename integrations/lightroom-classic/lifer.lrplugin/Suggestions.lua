@@ -71,6 +71,22 @@ function Suggestions.summary(answer)
   return line, species.confident
 end
 
+-- The players the app named in the photo (Sports), as "Player|Name" tags for Keywords.forTag.
+function Suggestions.players(answer)
+  local tags = {}
+  for _, p in ipairs(answer and answer.players or {}) do
+    if type(p.name) == "string" and p.name:find("%S") then tags[#tags + 1] = "Player|" .. p.name end
+  end
+  return tags
+end
+
+-- "Players: Sam Lee, Ana Ruiz", the row's checkbox.
+function Suggestions.playersLine(answer)
+  local names = {}
+  for i, tag in ipairs(Suggestions.players(answer)) do names[i] = tag:sub(#"Player|" + 1) end
+  return (#names == 1 and "Player: " or "Players: ") .. table.concat(names, ", ")
+end
+
 -- Lightroom's keyword text ("Red Fox, Kits, Dunes") as a list.
 function Suggestions.keywordList(text)
   local list = {}

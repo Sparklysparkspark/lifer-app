@@ -154,6 +154,14 @@ eq(line, "Probably a Haliaeetus", "probably")
 eq(ticked, false, "unsure is unticked")
 answer.suggestions[1].probably.name = "Accipitridae"
 eq((Suggestions.summary(answer)), "Probably an Accipitridae", "article")
+
+-- Players named in a Sports photo: names only, written under the Players root.
+local sports = { suggestions = {}, players = { { name = "Sam Lee" }, { name = "" }, { name = "Ana Ruiz" } } }
+eq(table.concat(Suggestions.players(sports), ","), "Player|Sam Lee,Player|Ana Ruiz", "players as tags, blanks left out")
+eq(Suggestions.playersLine(sports), "Players: Sam Lee, Ana Ruiz", "players line")
+eq(Suggestions.playersLine({ players = { { name = "Sam Lee" } } }), "Player: Sam Lee", "one player")
+eq(#Suggestions.players({ suggestions = {} }), 0, "no players field")
+eq(table.concat(Keywords.forTag(Suggestions.players(sports)[1], "tree"), "|"), "Players|Sam Lee", "player keyword")
 eq((Suggestions.summary({ suggestions = {}, notWildlife = { looksLike = "a car" } })), "No wildlife found", "no wildlife")
 eq((Suggestions.summary({ suggestions = {} })), "No match", "no match")
 eq(Suggestions.label(Suggestions.species(answer.suggestions[2])), "Golden Eagle 5%", "label")

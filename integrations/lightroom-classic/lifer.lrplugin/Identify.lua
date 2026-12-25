@@ -1,6 +1,7 @@
 -- Library > Plug-in Extras > Identify species with Lifer: Lifer ranks the species in each selected photo, the
 -- person checks the answers, and the chosen species become keywords in their own keyword tree. Lifer
--- is told the species of photos it already has; nothing is imported.
+-- is told the species of photos it already has; nothing is imported. With Sports on, the players the app has
+-- named in a photo it holds come too, as Players keywords (names only).
 local LrApplication = import "LrApplication"
 local LrBinding = import "LrBinding"
 local LrDate = import "LrDate"
@@ -157,7 +158,7 @@ local function keywordEntries(catalog)
 end
 
 -- One row per photo: the thumbnail, Lifer's answer, alternatives with Search..., and Apply.
-local function reviewRows(context, rows, searchList)
+local function reviewRows(context, rows, searchList, wildlife)
   local f = LrView.osFactory()
   local props = LrBinding.makePropertyTable(context)
   local views = { spacing = f:control_spacing() }
@@ -173,9 +174,15 @@ local function reviewRows(context, rows, searchList)
     props["items" .. i] = items
     props["pick" .. i] = items[1] and items[1].value or nil
     props["apply" .. i] = ticked
-    local controls = f:column {
-      f:static_text { title = headline, width = 420, truncation = "middle" },
-      row.answer and f:row {
+    local named = row.answer and #Suggestions.players(row.answer) > 0
+    props["players" .. i] = named
+    -- Built in order, so a part left out leaves no hole in the list.
+    local parts = {}
+    if wildlife or not row.answer then
+      parts[#parts + 1] = f:static_text { title = headline, width = 420, truncation = "middle" }
+    end
+    if wildlife and row.answer then
+      parts[#parts + 1] = f:row {
         f:popup_menu { items = LrView.bind("items" .. i), value = LrView.bind("pick" .. i), width_in_chars = 28 },
         f:push_button {
           title = "Search...",
@@ -197,8 +204,12 @@ local function reviewRows(context, rows, searchList)
           end,
         },
         f:checkbox { title = "Apply", value = LrView.bind("apply" .. i) },
-      } or nil,
-    }
+      }
+    end
+    if named then
+      parts[#parts + 1] = f:checkbox { title = Suggestions.playersLine(row.answer), value = LrView.bind("players" .. i), width = 420 }
+    end
+    local controls = f:column(parts)
     views[#views + 1] = f:row { f:catalog_photo { photo = row.photo, width = 72, height = 72 }, controls }
   end
   return props, f:column(views)
@@ -218,7 +229,17 @@ local function chosenSpecies(rows, props)
   return chosen
 end
 
-local function applyKeywords(catalog, chosen, known)
+-- Rows whose named players are to be written: applied automatically, or ticked in the dialog.
+local function chosenPlayers(rows, props)
+  local chosen = {}
+  for i, row in ipairs(rows) do
+    local tags = row.answer and Suggestions.players(row.answer) or {}
+    if #tags > 0 and (row.auto or (props and props["players" .. i])) then chosen[#chosen + 1] = { row = row, tags = tags } end
+  end
+  return chosen
+end
+
+local function applyKeywords(catalog, chosen, known, players)
   local layout = Keywords.learnLayout(keywordEntries(catalog), known)
   local made = {}
   return catalog:withWriteAccessDo(LiferApi.menuTitle("Identify.lua"), function()
@@ -237,6 +258,14 @@ local function applyKeywords(catalog, chosen, known)
     for _, c in ipairs(chosen) do
       local keyword = keywordAt(Keywords.place(layout, c.species, LiferApi.prefs().layout))
       if keyword then c.row.photo:addKeyword(keyword) end
+    end
+    -- The app already holds these as Player tags, so nothing goes back to it.
+    local prefs = LiferApi.prefs()
+    for _, p in ipairs(players) do
+      for _, tag in ipairs(p.tags) do
+        local keyword = keywordAt({ path = Keywords.forTag(tag, prefs.layout, prefs.roots), synonyms = {} })
+        if keyword then p.row.photo:addKeyword(keyword) end
+      end
     end
   end, { timeout = 60 })
 end
@@ -320,6 +349,15 @@ LrTasks.startAsyncTask(function()
     if not ConnectDialog.ensure() then return end
     local app = LiferApi.appName()
     Suggestions.app = app
+    -- An older app has no modes route: it is Wildlife only.
+    local modesAnswer = LiferApi.call("GET", "/api/userdata/v1/modes", nil, true)
+    local wildlife = true
+    if modesAnswer and modesAnswer.modes then
+      wildlife = false
+      for _, m in ipairs(modesAnswer.modes) do
+        if m == "wildlife" then wildlife = true end
+      end
+    end
 
     local meta = catalog:batchGetRawMetadata(photos, { "path", "gps", "dateTimeOriginal", "isVideo" })
     local named = catalog:batchGetFormattedMetadata(photos, { "isoCountryCode", "country", "stateProvince", "keywordTags" })
@@ -346,6 +384,17 @@ LrTasks.startAsyncTask(function()
       end
       rows = finished
       if #rows == 0 then return end
+    end
+    -- Without Wildlife only the players are asked about.
+    if not wildlife then
+      local named = {}
+      for _, row in ipairs(rows) do
+        if row.answer and #Suggestions.players(row.answer) > 0 then named[#named + 1] = row end
+      end
+      if #named == 0 then
+        return LrDialogs.message("No players named", app .. " hasn't named anyone in these photos yet.", "info")
+      end
+      rows = named
     end
 
     local confident = 0
@@ -394,9 +443,10 @@ LrTasks.startAsyncTask(function()
     if #listed > 0 then
       local f = LrView.osFactory()
       local list
-      props, list = reviewRows(context, listed, searchList)
+      props, list = reviewRows(context, listed, searchList, wildlife)
       local header = auto and (plural(confident, "confident match", "confident matches") .. " will be applied. Check the rest.")
-        or ("Check " .. app .. "'s answers, then apply.")
+        or wildlife and ("Check " .. app .. "'s answers, then apply.")
+        or ("Check the players " .. app .. " named, then apply.")
       if hiddenCount > 0 then header = header .. " " .. plural(hiddenCount, "more photo isn't", "more photos aren't") .. " listed; run again on them." end
       local result = LrDialogs.presentModalDialog {
         title = LiferApi.menuTitle("Identify.lua"),
@@ -415,9 +465,15 @@ LrTasks.startAsyncTask(function()
     for _, c in ipairs(chosenSpecies(listed, props)) do
       if not c.row.auto then chosen[#chosen + 1] = c end
     end
-    if #chosen == 0 then return end
-    for _, s in ipairs(searchList()) do known[#known + 1] = s end
-    if applyKeywords(catalog, chosen, known) == "aborted" then
+    local players = chosenPlayers(rows, nil)
+    for _, p in ipairs(chosenPlayers(listed, props)) do
+      if not p.row.auto then players[#players + 1] = p end
+    end
+    if #chosen == 0 and #players == 0 then return end
+    if #chosen > 0 then
+      for _, s in ipairs(searchList()) do known[#known + 1] = s end
+    end
+    if applyKeywords(catalog, chosen, known, players) == "aborted" then
       return LrDialogs.message("Lightroom was busy", "Nothing was tagged. Try again.", "warning")
     end
 
@@ -428,6 +484,15 @@ LrTasks.startAsyncTask(function()
       lines[#lines + 1] = plural(counts.differs, "photo has", "photos have") .. " another species you chose in " .. app .. ", kept as is."
     end
     if counts.problem then lines[#lines + 1] = counts.problem end
-    LrDialogs.message("Tagged " .. plural(#chosen, "photo"), table.concat(lines, " "), "info")
+    local tagged, seenRow = 0, {}
+    for _, list in ipairs({ chosen, players }) do
+      for _, c in ipairs(list) do
+        if not seenRow[c.row] then
+          seenRow[c.row] = true
+          tagged = tagged + 1
+        end
+      end
+    end
+    LrDialogs.message("Tagged " .. plural(tagged, "photo"), table.concat(lines, " "), "info")
   end)
 end)

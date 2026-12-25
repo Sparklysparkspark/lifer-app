@@ -17533,6 +17533,10 @@ export interface paths {
                 | null;
               regionId: string | null;
               takenAt: string | null;
+              /** @description With Sports on: the players named in this photo, when the app has it */
+              players?: {
+                name: string;
+              }[];
             } & {
               [key: string]: unknown;
             };
@@ -17817,6 +17821,10 @@ export interface paths {
                 | null;
               regionId: string | null;
               takenAt: string | null;
+              /** @description With Sports on: the players named in this photo, when the app has it */
+              players?: {
+                name: string;
+              }[];
             } & {
               [key: string]: unknown;
             };

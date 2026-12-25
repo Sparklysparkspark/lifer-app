@@ -18520,6 +18520,16 @@
                         { "type": "string", "description": "The capture time ranked with (camera clock)" },
                         { "type": "null" }
                       ]
+                    },
+                    "players": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": { "name": { "type": "string" } },
+                        "additionalProperties": false
+                      },
+                      "description": "With Sports on: the players named in this photo, when the app has it"
                     }
                   },
                   "additionalProperties": true
@@ -18792,6 +18802,16 @@
                         { "type": "string", "description": "The capture time ranked with (camera clock)" },
                         { "type": "null" }
                       ]
+                    },
+                    "players": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": { "name": { "type": "string" } },
+                        "additionalProperties": false
+                      },
+                      "description": "With Sports on: the players named in this photo, when the app has it"
                     }
                   },
                   "additionalProperties": true

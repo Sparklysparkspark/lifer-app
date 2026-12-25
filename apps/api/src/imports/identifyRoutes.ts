@@ -126,6 +126,12 @@ const Identified = Open({
     }),
   ),
   takenAt: Nullable(Type.String({ description: "The capture time ranked with (camera clock)" })),
+  // Names only: no face boxes or face data ever leave the app.
+  players: Type.Optional(
+    Type.Array(Type.Object({ name: Type.String() }, { additionalProperties: false }), {
+      description: "With Sports on: the players named in this photo, when the app has it",
+    }),
+  ),
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -183,7 +189,31 @@ const MODE_OFF: Refusal = {
 };
 const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE || err === MODE_OFF;
 // Ahead of the model check, so an account without Wildlife isn't sent to download a model it doesn't need.
-const wildlifeOff = async (userId: string) => !(await userModes(userId)).includes("wildlife");
+// Sports alone still answers, with its players.
+const identifyOff = async (userId: string) => {
+  const modes = await userModes(userId);
+  return !modes.includes("wildlife") && !modes.includes("sports");
+};
+
+/** The players named in the app's photo at `liferPath` (any mode), from its confirmed Player| tags. */
+async function playersIn(userId: string, liferPath: string, takenAt?: string): Promise<{ name: string }[]> {
+  const name = path.posix.basename(liferPath.replace(/\\/g, "/"));
+  const rows = await pool.query<{
+    ref: string;
+    id: string;
+    content_hash: string;
+    taken_at: Date | null;
+    tags: string[];
+  }>(
+    `SELECT o.ref, c.id, o.content_hash, c.taken_at, c.tags
+       FROM originals o JOIN library_captures c ON c.id = o.capture_id
+      WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', '')) = lower($2)
+      ORDER BY c.created_at, c.id`,
+    [userId, name],
+  );
+  const photo = matchPhoto(photoIndex(rows.rows), liferPath, takenAt);
+  return (photo?.tags ?? []).filter((t) => t.startsWith("Player|")).map((t) => ({ name: t.slice("Player|".length) }));
+}
 
 const wallClockDate = (s: string | undefined) => {
   const d = s ? new Date(`${s.slice(0, 19)}Z`) : null;
@@ -217,6 +247,13 @@ export async function identifyFile(
   hints: HintValues,
   liferPath: string | null = null,
 ) {
+  const modes = await userModes(userId);
+  // Left out entirely with Sports off, so that answer is as it was.
+  const players = modes.includes("sports")
+    ? { players: liferPath ? await playersIn(userId, liferPath, hints.takenAt) : [] }
+    : {};
+  if (!modes.includes("wildlife"))
+    return { suggestions: [], notWildlife: null, inLifer: null, regionId: null, takenAt: null, ...players };
   if (!(await suggestionVectorKind(pool).catch(() => null))) throw MODELS_NOT_READY;
   const opened = await openPhoto(file, filename, mimetype).catch(() => null);
   if (!opened) throw UNREADABLE;
@@ -290,6 +327,7 @@ export async function identifyFile(
         : null,
       regionId,
       takenAt: takenAt?.toISOString().slice(0, 19) ?? null,
+      ...players,
     };
   } finally {
     await opened.working?.release();
@@ -368,7 +406,7 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      if (await wildlifeOff(request.user!.id)) return refuse(reply, MODE_OFF);
+      if (await identifyOff(request.user!.id)) return refuse(reply, MODE_OFF);
       const { path: sent, ...hints } = request.body;
       if (!path.isAbsolute(sent)) return reply.code(400).send({ error: "path must be an absolute file path" });
       let file: string;
@@ -394,7 +432,7 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
     "/imports/v1/identify/upload",
     { preValidation: IDENTIFY, schema: { response: replies(Identified) } },
     async (request, reply) => {
-      if (await wildlifeOff(request.user!.id)) return refuse(reply, MODE_OFF);
+      if (await identifyOff(request.user!.id)) return refuse(reply, MODE_OFF);
       let received: ReceivedFile | null = null;
       const fields: Record<string, string> = {};
       try {
