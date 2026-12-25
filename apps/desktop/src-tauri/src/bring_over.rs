@@ -1268,7 +1268,8 @@ fn write_settings(job: &Job, state: &State, sw: &Switch) -> Result<(), String> {
 }
 
 // Lifer is Wildlife only: photos in other modes come back with the library, unseen (Settings >
-// Library counts them), until Beaver opens it again and adds its own modes back.
+// Library counts them), until Beaver opens it again and adds its own modes back. Stamped like any
+// modes change, so a linked server's older choice can't sync the other modes back in.
 fn wildlife_only(job: &Job) -> Result<(), String> {
     // No server to open it with (a build that can't check a copy either): nothing to change.
     if job.install.is_none()
@@ -1280,7 +1281,8 @@ fn wildlife_only(job: &Job) -> Result<(), String> {
         return Ok(());
     }
     with_stage(job, |servers| {
-        let sql = "UPDATE users SET modes = '{wildlife}' WHERE modes <> '{wildlife}'";
+        let sql = "UPDATE users SET modes = '{wildlife}', modes_changed_at = now() \
+                   WHERE modes <> '{wildlife}'";
         servers
             .psql(servers.new_port, DB_NAME, sql)
             .map(|_| ())
@@ -2914,15 +2916,17 @@ mod tests {
         query(
             &job,
             &job.stage(),
-            "UPDATE users SET modes = '{wildlife,general}'",
+            "UPDATE users SET modes = '{wildlife,general}', modes_changed_at = '2026-01-01'",
         );
         wildlife_only(&job).unwrap();
         let modes = query(
             &job,
             &job.stage(),
-            "SELECT array_to_string(modes, ',') FROM users",
+            "SELECT array_to_string(modes, ',') || ' ' || (modes_changed_at > now() - interval '1 hour') \
+             FROM users",
         );
-        assert_eq!(modes, "wildlife");
+        // Stamped, so a linked server's older choice doesn't sync General back.
+        assert_eq!(modes, "wildlife true");
         // The photos in other modes stay.
         let general = "SELECT count(*) FROM captures_all WHERE domain = 'general'";
         assert_eq!(query(&job, &job.stage(), general), "1");
