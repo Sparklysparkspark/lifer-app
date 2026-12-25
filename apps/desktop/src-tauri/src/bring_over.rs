@@ -3022,7 +3022,11 @@ mod tests {
         );
         assert_eq!(
             body["sourceSecretsDir"],
-            backup.join("app-data/secrets").to_string_lossy().as_ref()
+            backup
+                .join("app-data")
+                .join("secrets")
+                .to_string_lossy()
+                .as_ref()
         );
         assert_eq!(
             body["sourceAppData"],
