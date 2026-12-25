@@ -204,7 +204,10 @@ describe.skipIf(!url)("General photos in trips, albums and the trash", () => {
       return id;
     };
     const listed = async (user: string, what: "trips" | "albums") =>
-      (await call(user, "GET", `/api/${what}`)).json()[what].map((t: { name: string }) => t.name).sort();
+      (await call(user, "GET", `/api/${what}`))
+        .json()
+        [what].map((t: { name: string }) => t.name)
+        .sort();
 
     for (const user of [MIXED, WILD]) {
       // As a synced Beaver account leaves them: a game with its photo, and a scheduled one with none.
