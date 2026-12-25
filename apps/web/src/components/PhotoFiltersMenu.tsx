@@ -104,13 +104,14 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
     </Pill>
   );
 
-  // No heading over nothing: the library has no animals outside Wildlife.
-  const animalClasses = ALL_TAXON_CLASSES.filter((tc) => !facets.availableTaxa || facets.availableTaxa.has(tc));
-  const showAnimals = animalClasses.length > 0 || facets.otherTaxaClasses.length > 0 || selectedTaxa.size > 0;
-
-  const { ratingMin, ratingMax } = query;
   // A Wildlife-only filter still shows while it's on, so it can be cleared.
   const wildlife = facets.wildlifeShown;
+  // No heading over nothing: the library has no animals outside Wildlife.
+  const animalClasses = ALL_TAXON_CLASSES.filter((tc) => !facets.availableTaxa || facets.availableTaxa.has(tc));
+  const showAnimals =
+    (wildlife && (animalClasses.length > 0 || facets.otherTaxaClasses.length > 0)) || selectedTaxa.size > 0;
+
+  const { ratingMin, ratingMax } = query;
   const animalsMode = query.animalsMin === null ? "" : query.animalsMin === query.animalsMax ? "exactly" : "atLeast";
 
   return (

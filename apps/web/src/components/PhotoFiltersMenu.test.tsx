@@ -128,7 +128,7 @@ describe("Animals section", () => {
     render(
       <PhotoFilterFields
         filters={filters}
-        facets={{ otherTaxaClasses: [], ...facets } as GalleryFacets}
+        facets={{ otherTaxaClasses: [], wildlifeShown: true, ...facets } as GalleryFacets}
         tagOptions={[]}
         sections={["animals"]}
       />,
@@ -141,6 +141,10 @@ describe("Animals section", () => {
   it("shows the classes the library holds", () => {
     render_({ availableTaxa: new Set(["aves"]) });
     expect(screen.getByText(i18n.t("collection.toolbar.animals"))).toBeTruthy();
+  });
+  it("has none in a view without Wildlife", () => {
+    render_({ availableTaxa: new Set(["aves"]), wildlifeShown: false });
+    expect(screen.queryByText(i18n.t("collection.toolbar.animals"))).toBeNull();
   });
 });
 
