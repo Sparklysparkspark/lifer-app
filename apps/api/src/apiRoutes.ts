@@ -28,6 +28,7 @@ import { folderImportRoutes } from "./imports/folderRoutes.js";
 import { importJobsRoutes } from "./imports/importJobsRoutes.js";
 import { settingsRoutes } from "./settings/routes.js";
 import { vehicleRoutes } from "./vehicles/routes.js";
+import { sportsRoutes } from "./sports/routes.js";
 import { modesRoutes } from "./settings/modesRoutes.js";
 import { metadataSettingsRoutes } from "./settings/metadataRoutes.js";
 import { fileWriteRoutes } from "./settings/fileWriteRoutes.js";
@@ -111,6 +112,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(importJobsRoutes);
   await api.register(settingsRoutes);
   await api.register(vehicleRoutes);
+  await api.register(sportsRoutes);
   await api.register(modesRoutes);
   await api.register(metadataSettingsRoutes);
   await api.register(fileWriteRoutes);

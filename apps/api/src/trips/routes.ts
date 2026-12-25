@@ -3,6 +3,7 @@ import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Type } from "typebox";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
+import type { Pool, PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth, requireScope } from "../auth/session.js";
@@ -65,6 +66,54 @@ function tripFieldError(err: unknown): string | null {
   if (code === "23514") return "The end date can't be before the start date";
   if (code === "23503") return "Unknown region";
   return null;
+}
+
+export interface StartTrip {
+  name: string;
+  startDate: string;
+  endDate?: string | null;
+  regionId?: string | null;
+  folder?: string;
+  kind?: "trip" | "event";
+}
+
+/** Makes a trip ahead of its photos (POST /trips/start), on `db` so a caller can hold it in a
+ *  transaction. Its folder is where its photos are filed. */
+export async function startTrip(
+  db: Pool | PoolClient,
+  userId: string,
+  input: StartTrip,
+): Promise<{ id: string; folder: string } | { error: string }> {
+  const { startDate, endDate, regionId, folder } = input;
+  const name = input.name.trim();
+  if (name.length > MAX_NAME_LENGTH) return { error: NAME_TOO_LONG };
+  const folderName = sanitizeForFilesystem(name);
+  if (!name || (!folder && !folderName)) return { error: "That name can't be used as a folder name" };
+  // Under a General layout with event or trip branches, its General photos follow them, so an
+  // event lands in Events and a kind switch refiles; a folder the user picked still wins.
+  const general = await getUserFileSettings(userId, "general");
+  const followsLayout =
+    !folder &&
+    Object.values(general.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip"));
+  // Its folder holds only Wildlife photos then, so filing the first one creates it.
+  if (!folder && !followsLayout) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
+  const prepared = followsLayout
+    ? { path: path.join(ORIGINALS_DIR, "Trips", folderName) }
+    : await prepareDestinationFolder(folder ?? path.join(ORIGINALS_DIR, "Trips", folderName));
+  if ("error" in prepared) return prepared;
+  try {
+    const res = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind,
+                          follows_layout)
+       VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [userId, name, prepared.path, startDate, endDate ?? null, regionId ?? null, input.kind ?? "trip", followsLayout],
+    );
+    return { id: res.rows[0].id, folder: prepared.path };
+  } catch (err) {
+    const message = tripFieldError(err);
+    if (message) return { error: message };
+    throw err;
+  }
 }
 
 export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
@@ -140,47 +189,9 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const userId = request.user!.id;
-      const { startDate, endDate, regionId, folder } = request.body;
-      const name = request.body.name.trim();
-      if (name.length > MAX_NAME_LENGTH) return reply.code(400).send({ error: NAME_TOO_LONG });
-      const folderName = sanitizeForFilesystem(name);
-      if (!name || (!folder && !folderName))
-        return reply.code(400).send({ error: "That name can't be used as a folder name" });
-      // Under a General layout with event or trip branches, its General photos follow them, so an
-      // event lands in Events and a kind switch refiles; a folder the user picked still wins.
-      const general = await getUserFileSettings(userId, "general");
-      const followsLayout =
-        !folder &&
-        Object.values(general.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip"));
-      // Its folder holds only Wildlife photos then, so filing the first one creates it.
-      if (!folder && !followsLayout) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
-      const prepared = followsLayout
-        ? { path: path.join(ORIGINALS_DIR, "Trips", folderName) }
-        : await prepareDestinationFolder(folder ?? path.join(ORIGINALS_DIR, "Trips", folderName));
-      if ("error" in prepared) return reply.code(400).send({ error: prepared.error });
-      try {
-        const res = await pool.query<{ id: string }>(
-          `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind,
-                              follows_layout)
-           VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8) RETURNING id`,
-          [
-            userId,
-            name,
-            prepared.path,
-            startDate,
-            endDate ?? null,
-            regionId ?? null,
-            request.body.kind ?? "trip",
-            followsLayout,
-          ],
-        );
-        return reply.code(201).send({ id: res.rows[0].id, folder: prepared.path });
-      } catch (err) {
-        const message = tripFieldError(err);
-        if (message) return reply.code(400).send({ error: message });
-        throw err;
-      }
+      const started = await startTrip(pool, request.user!.id, request.body);
+      if ("error" in started) return reply.code(400).send({ error: started.error });
+      return reply.code(201).send(started);
     },
   );
 
