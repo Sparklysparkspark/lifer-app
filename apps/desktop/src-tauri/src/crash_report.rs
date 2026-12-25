@@ -48,7 +48,7 @@ fn save(dir: &Path, message: &str, stack: &str) {
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let report = serde_json::json!({
-        "app": "lifer",
+        "app": crate::APP_BUILD,
         "version": env!("CARGO_PKG_VERSION"),
         "os": node_os(),
         "arch": node_arch(),

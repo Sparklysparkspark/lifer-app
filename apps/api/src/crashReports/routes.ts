@@ -16,7 +16,7 @@ import {
 } from "./report.js";
 
 const Report = Type.Object({
-  app: Type.Literal("lifer"),
+  app: Type.Union([Type.Literal("lifer"), Type.Literal("beaver")]),
   version: Type.String(),
   os: Type.String(),
   arch: Type.String(),

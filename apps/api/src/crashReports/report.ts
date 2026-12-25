@@ -5,6 +5,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { APP_DATA_DIR, APP_VERSION } from "@lifer/core/config.js";
+import type { AppBuild } from "@lifer/shared";
+import { appBuild } from "../lib/appBuild.js";
 import { writeFileAtomicSync } from "../lib/atomicWrite.js";
 
 export const CRASH_REPORT_URL = "https://reports.liferwildlife.com/v1/crash";
@@ -23,7 +25,7 @@ export const CRASH_KINDS = ["desktop-panic", "server-exception", "server-rejecti
 export type CrashKind = (typeof CRASH_KINDS)[number];
 
 export interface CrashReport {
-  app: "lifer";
+  app: AppBuild;
   version: string;
   os: string;
   arch: string;
@@ -115,7 +117,8 @@ export function normalizeReport(raw: Partial<Record<keyof CrashReport, unknown>>
   if (!CRASH_KINDS.includes(raw.kind as CrashKind)) return null;
   const time = new Date(typeof raw.timestamp === "number" ? raw.timestamp : String(raw.timestamp ?? ""));
   return {
-    app: "lifer",
+    // Each build keeps its reports in its own data folder, so the running build is the source.
+    app: appBuild(),
     version: String(raw.version ?? APP_VERSION).slice(0, 40),
     os: String(raw.os ?? process.platform).slice(0, 20),
     arch: String(raw.arch ?? process.arch).slice(0, 20),

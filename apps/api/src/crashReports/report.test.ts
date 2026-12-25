@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildReport,
   deleteCrashReport,
@@ -14,6 +14,9 @@ import {
   saveCrashReport,
   sendCrashReport,
 } from "./report.js";
+
+const h = vi.hoisted(() => ({ build: "lifer" as "lifer" | "beaver" }));
+vi.mock("../lib/appBuild.js", () => ({ appBuild: () => h.build }));
 
 const HOME = "/Users/judah";
 const USER = "judah";
@@ -112,6 +115,16 @@ describe("crash report files", () => {
     deleteCrashReport("1011", dir);
     deleteCrashReport("../1010", dir);
     expect(listCrashReports(dir)[0].id).toBe("1010");
+  });
+
+  it("tags reports with the running build", () => {
+    h.build = "beaver";
+    try {
+      expect(buildReport("web-error", new Error("x")).app).toBe("beaver");
+      expect(normalizeReport({ app: "lifer", kind: "desktop-panic" })?.app).toBe("beaver");
+    } finally {
+      h.build = "lifer";
+    }
   });
 
   it("reads the desktop shell's reports and drops unreadable ones", () => {
