@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { VEHICLE_KINDS, VEHICLE_PRESETS, type VehicleKind, type VehiclePreset } from "@lifer/shared";
 import Checkbox from "../../components/Checkbox";
 import Select from "../../components/Select";
+import { VEHICLE_KIND_NAMES, VEHICLE_PRESET_TEXT } from "../../modes/builtModes";
 
 /** The kinds a person photographs: at least one stays ticked, or nothing would file as a vehicle. */
 export function KindChecks({
@@ -27,7 +28,7 @@ export function KindChecks({
             className="min-w-0"
             labelClassName="min-w-0 break-words"
           >
-            {t(`settings.vehicles.kindNames.${kind}`)}
+            {t(VEHICLE_KIND_NAMES[kind])}
           </Checkbox>
         );
       })}
@@ -58,11 +59,11 @@ export function PresetSelect({
       >
         {VEHICLE_PRESETS.map((p) => (
           <option key={p} value={p}>
-            {t(`settings.vehicles.presets.${p}`)}
+            {t(VEHICLE_PRESET_TEXT[p].name)}
           </option>
         ))}
       </Select>
-      <p className="break-words text-subheadline text-muted">{t(`settings.vehicles.presetLines.${preset}`)}</p>
+      <p className="break-words text-subheadline text-muted">{t(VEHICLE_PRESET_TEXT[preset].line)}</p>
     </div>
   );
 }

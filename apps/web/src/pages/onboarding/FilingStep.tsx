@@ -6,7 +6,7 @@ import FolderPath from "../../components/FolderPath";
 import Panel from "../../components/Panel";
 import { useSettings } from "../../hooks/useSettings";
 import { useModeExamples } from "../../lib/filingRules";
-import { modeText } from "../../modes/builtModes";
+import { VEHICLE_PRESET_TEXT, modeText } from "../../modes/builtModes";
 
 function ModeRow({ mode, onChange }: { mode: Mode; onChange: () => void }) {
   const { t } = useTranslation();
@@ -35,9 +35,7 @@ function ModeRow({ mode, onChange }: { mode: Mode; onChange: () => void }) {
         <p className="text-headline font-semibold text-ink">{t(modeText(mode).name)}</p>
         {example && <FolderPath path={example} className="text-callout" />}
         {mode === "vehicles" && settings?.vehiclePreset && (
-          <p className="break-words text-callout text-muted">
-            {t(`settings.vehicles.presets.${settings.vehiclePreset}`)}
-          </p>
+          <p className="break-words text-callout text-muted">{t(VEHICLE_PRESET_TEXT[settings.vehiclePreset].name)}</p>
         )}
       </div>
       <Button variant="ghost" size="sm" onClick={onChange}>
