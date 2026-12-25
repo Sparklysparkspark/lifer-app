@@ -26,9 +26,9 @@ describe("userdata routes", () => {
 
   it("are guarded by userdata.read (reads) or userdata.write (writes) and return no catalog field", () => {
     const routes = [...routeCatalog.values()].filter((r) => r.url.startsWith("/api/userdata/"));
-    expect(routes.length).toBe(14);
+    expect(routes.length).toBe(15);
     for (const r of routes) {
-      const writes = ["PATCH", "PUT", "DELETE"].includes(r.method);
+      const writes = ["PATCH", "PUT", "DELETE"].includes(r.method) || r.url.endsWith("/photos/keywords");
       expect([r.method, r.url, r.scope]).toEqual([r.method, r.url, writes ? "userdata.write" : "userdata.read"]);
       const names = fieldNames((r.schema as { response?: unknown } | undefined)?.response);
       expect([r.url, names.filter((n) => CATALOG_FIELD.test(n))]).toEqual([r.url, []]);
