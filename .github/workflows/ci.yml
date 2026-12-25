@@ -124,9 +124,9 @@ jobs:
         with:
           name: blob-${{ matrix.shard }}
           path: |
-            packages/core/.vitest-reports/
-            apps/api/.vitest-reports/
-            packages/data-pipeline/.vitest-reports/
+            packages/core/.vitest/blob/
+            apps/api/.vitest/blob/
+            packages/data-pipeline/.vitest/blob/
           include-hidden-files: true
           retention-days: 1
 

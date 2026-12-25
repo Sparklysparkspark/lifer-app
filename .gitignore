@@ -2,6 +2,7 @@
 node_modules/
 dist/
 coverage/
+.vitest/
 *.log
 
 # Local configuration and OS files
