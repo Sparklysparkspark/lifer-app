@@ -131,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modes: ["wildlife,general", general, "general,sports"]
+        modes: ["wildlife,general", general, "general,sports", "wildlife,vehicles,general"]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
