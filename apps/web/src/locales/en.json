@@ -6353,6 +6353,10 @@
         "eventAndCar": {
           "name": "Events and car numbers",
           "description": "Each event gets a folder per car number. The rest go by year and date."
+        },
+        "seasonAndEvent": {
+          "name": "By season and event",
+          "description": "One folder per season, then one per event."
         }
       },
       "tokens": {
@@ -6375,7 +6379,9 @@
         "registration": "Registration",
         "fleetNumber": "Fleet number",
         "carNumber": "Car number",
-        "vesselName": "Vessel name"
+        "vesselName": "Vessel name",
+        "season": "Season",
+        "sport": "Sport"
       }
     },
     "match": {

@@ -479,6 +479,7 @@ export interface FilingFacts {
 const usesToken = (layout: readonly string[], token: RegExp) =>
   layout.some((l) => l.startsWith("name:") && token.test(l));
 const VEHICLE_TOKEN = /\{(kind|make|model|registration|fleet number|car number|vessel name)\}/;
+const SPORTS_TOKEN = /\{(season|sport)\??\}/;
 /** Whether a rule's layout or any branch names a vehicle level. */
 export const ruleNamesVehicle = (rule: Pick<FilingRule, "layout" | "branches">) =>
   [rule.layout, ...(rule.branches ?? []).map((b) => b.levels)].some((l) => usesToken(l, VEHICLE_TOKEN));
@@ -503,12 +504,21 @@ export async function filingFolder(
     !!rule.branches ||
     rule.layout.some((l) => l === "trip" || l.startsWith("dateLabel:")) ||
     usesToken(rule.layout, /\{(trip|event|trip or place)\}/);
+  // Only Sports reads its event's season and sport, and only for a rule that names them.
+  const wantsSports =
+    subject.mode === "sports" &&
+    [rule.layout, ...(rule.branches ?? []).map((b) => b.levels)].some((l) => usesToken(l, SPORTS_TOKEN));
   const trip =
-    allowLocation && wantsTrip && o.tripId
+    allowLocation && (wantsTrip || wantsSports) && o.tripId
       ? (
-          await pool.query<{ name: string | null; kind: TripKind }>(`SELECT name, kind FROM trips WHERE id = $1`, [
-            o.tripId,
-          ])
+          await pool.query<{ name: string | null; kind: TripKind; season?: string | null; sport?: string | null }>(
+            wantsSports
+              ? `SELECT t.name, t.kind, s.name AS season, se.sport FROM trips t
+                   LEFT JOIN sports_events se ON se.trip_id = t.id LEFT JOIN seasons s ON s.id = se.season_id
+                  WHERE t.id = $1`
+              : `SELECT name, kind FROM trips WHERE id = $1`,
+            [o.tripId],
+          )
         ).rows[0]
       : undefined;
   const tripName = trip?.name ?? null;
@@ -546,6 +556,8 @@ export async function filingFolder(
     tripKind: trip?.kind ?? null,
     camera: o.camera ?? null,
     vehicle,
+    season: trip?.season ?? null,
+    sport: trip?.sport ?? null,
     locationLabel: allowLocation ? (o.locationLabel ?? null) : null,
     country: place?.country ?? null,
     province: place?.state ?? null,
@@ -928,7 +940,8 @@ function modeLayoutExample(
   // Photos outside every branch file by the layout, so "other" always has an example.
   const whens = [...new Set<BranchKind>([...(rule.branches ?? []).map((b) => b.when), "other"])];
   const branches = whens.map((when) => {
-    const trip = SAMPLE_TRIPS[when];
+    const sports = mode === "sports" && when === "event";
+    const trip = sports ? { name: "Lions v Tigers", kind: "event" as const } : SAMPLE_TRIPS[when];
     const folder = originalsFolder("", {
       layout: levelsForPhoto(
         { ...DEFAULT_FILING_RULES.edit, ...rule },
@@ -944,6 +957,8 @@ function modeLayoutExample(
       locationLabel: "Nairobi",
       camera: "Canon EOS R5",
       vehicle: mode === "vehicles" ? SAMPLE_VEHICLE : undefined,
+      season: sports ? "2026" : null,
+      sport: sports ? "Football" : null,
       takenAt: null,
       takenAtWallClock: "2026-03-14T08:30:00",
       subfolder,

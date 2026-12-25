@@ -22,7 +22,7 @@ import { GALLERY_TIER_SQL } from "../gallery/routes.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
 import { BEST_PHOTO_ORDER, rawPreviewOf } from "../lib/bestPhotoOrder.js";
 import { sensitiveForKey } from "../companion/privacy.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes, viewModes } from "../lib/modes.js";
 import { refileCaptures } from "../uploads/reorganizeOriginals.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 
@@ -89,12 +89,17 @@ export async function startTrip(
   if (name.length > MAX_NAME_LENGTH) return { error: NAME_TOO_LONG };
   const folderName = sanitizeForFilesystem(name);
   if (!name || (!folder && !folderName)) return { error: "That name can't be used as a folder name" };
-  // Under a General layout with event or trip branches, its General photos follow them, so an
-  // event lands in Events and a kind switch refiles; a folder the user picked still wins.
-  const general = await getUserFileSettings(userId, "general");
+  // Under a General (or, with Sports on, a Sports) layout with event or trip branches, its photos
+  // follow them, so an event lands in Events and a kind switch refiles; a folder the user picked still wins.
+  const modes = (await userModes(userId)).includes("sports")
+    ? (["general", "sports"] as const)
+    : (["general"] as const);
+  const settings = await Promise.all(modes.map((m) => getUserFileSettings(userId, m)));
   const followsLayout =
     !folder &&
-    Object.values(general.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip"));
+    settings.some((s) =>
+      Object.values(s.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip")),
+    );
   // Its folder holds only Wildlife photos then, so filing the first one creates it.
   if (!folder && !followsLayout) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
   const prepared = followsLayout

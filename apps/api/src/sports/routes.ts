@@ -14,6 +14,7 @@ import { removeTripRecord } from "../lib/libraryRecords.js";
 import { startTrip } from "../trips/routes.js";
 import { addToTrip, followTripChange, FILES_MOVING } from "../trips/membership.js";
 import { movingTripId } from "../trips/moveFiles.js";
+import { refileCaptures } from "../uploads/reorganizeOriginals.js";
 import {
   EVENT_DATE,
   eventsQuery,
@@ -127,6 +128,18 @@ async function refusable<T>(fn: (client: PoolClient) => Promise<T>): Promise<T |
     if (err instanceof Refusal) return err;
     throw err;
   }
+}
+
+/** After a season or sport the folders may name changed: the photos of these events, or of the
+ *  season's events, move to match in the background. */
+async function refileEvents(userId: string, only: { tripIds?: string[]; seasonId?: string }) {
+  const res = await pool.query<{ id: string }>(
+    `SELECT c.id FROM captures_all c JOIN sports_events se ON se.trip_id = c.trip_id
+      WHERE se.user_id = $1 AND (se.trip_id = ANY($2::uuid[]) OR se.season_id = $3)
+        AND c.domain <> 'wildlife' AND c.deleted_at IS NULL`,
+    [userId, only.tripIds ?? [], only.seasonId ?? null],
+  );
+  refileCaptures(userId, { captureIds: res.rows.map((r) => r.id) });
 }
 
 const isUniqueViolation = (err: unknown) => (err as { code?: string }).code === "23505";
@@ -246,6 +259,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
         return toSeason(res.rows[0]);
       });
       if (made instanceof Refusal) return reply.code(made.status).send({ error: made.message });
+      if (eventIds?.length) await refileEvents(userId, { seasonId: made.id });
       return reply.code(201).send(made);
     },
   );
@@ -295,6 +309,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
         if (!res.rows[0].ordered) throw new Refusal(400, "The end date can't be before the start date");
       });
       if (done instanceof Refusal) return reply.code(done.status).send({ error: done.message });
+      if (name !== undefined) await refileEvents(request.user!.id, { seasonId: request.params.id });
       return { ok: true };
     },
   );
@@ -343,6 +358,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
       );
       const gone = res.rows[0];
       if (!gone) return reply.code(404).send({ error: "Season not found" });
+      await refileEvents(request.user!.id, { tripIds: gone.event_ids });
       return {
         removed: {
           sport: gone.sport,
@@ -494,6 +510,8 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
         await writeFacts(client, userId, request.params.id, request.body);
       });
       if (result instanceof Refusal) return reply.code(result.status).send({ error: result.message });
+      if ("sport" in request.body || "seasonId" in request.body)
+        await refileEvents(userId, { tripIds: [request.params.id] });
       return { ok: true };
     },
   );

@@ -35,10 +35,14 @@ export interface PhotoFacts {
   /** A Vehicles photo's confirmed catalog entry (outermost make or maker, deepest model) and its
    *  facet tags by key ("Registration", "Car"). */
   vehicle?: { kind: VehicleKind | null; make: string | null; model: string | null; facets: Record<string, string> };
+  /** A Sports photo's event's season and sport. */
+  season?: string | null;
+  sport?: string | null;
 }
 
 const DATE_TOKENS = ["year", "month", "month name", "month short", "day", "date"] as const;
 const VEHICLE_TOKENS = ["kind", "make", "model", "registration", "fleet number", "car number", "vessel name"] as const;
+const SPORTS_TOKENS = ["season", "sport"] as const;
 export const PATTERN_TOKENS = [
   ...DATE_TOKENS,
   "trip",
@@ -49,6 +53,7 @@ export const PATTERN_TOKENS = [
   "province",
   "camera",
   ...VEHICLE_TOKENS,
+  ...SPORTS_TOKENS,
 ] as const;
 export type PatternToken = (typeof PATTERN_TOKENS)[number];
 const KNOWN_TOKENS = new Set<string>(PATTERN_TOKENS);
@@ -64,12 +69,18 @@ const FREE_TEXT = new Set([
   "make",
   "model",
   "vessel name",
+  "season",
+  "sport",
 ]);
 
-/** The tokens a mode's folder names may use: the vehicle ones are Vehicles' alone. */
+/** The tokens a mode's folder names may use: the vehicle ones are Vehicles' alone, season and
+ *  sport Sports'. */
 export function tokensAllowedFor(mode: Mode): readonly PatternToken[] {
-  const vehicle = new Set<string>(VEHICLE_TOKENS);
-  return mode === "vehicles" ? PATTERN_TOKENS : PATTERN_TOKENS.filter((t) => !vehicle.has(t));
+  const other = new Set<string>([
+    ...(mode === "vehicles" ? [] : VEHICLE_TOKENS),
+    ...(mode === "sports" ? [] : SPORTS_TOKENS),
+  ]);
+  return PATTERN_TOKENS.filter((t) => !other.has(t));
 }
 
 /** The token names `pattern` uses, "?" kept ("{year?}" is "year?"). */
@@ -95,9 +106,9 @@ const FACET_TOKEN: Record<string, string> = {
 export const UNDATED = "Undated";
 
 function tokenValue(token: string, f: PhotoFacts): string | null {
-  const date = token.replace(/\?$/, "");
-  if (DATE_SET.has(date)) {
-    if (!f.day) return date === token ? UNDATED : null;
+  const name = token.replace(/\?$/, "");
+  if (DATE_SET.has(name)) {
+    if (!f.day) return name === token ? UNDATED : null;
     const [y, m, d] = f.day.split("-");
     const month = MONTH_NAMES[Number(m) - 1] ?? m;
     const byToken: Record<string, string> = {
@@ -108,10 +119,10 @@ function tokenValue(token: string, f: PhotoFacts): string | null {
       day: d,
       date: f.day,
     };
-    return byToken[date];
+    return byToken[name];
   }
   const trip = f.trip?.name.trim() ? f.trip : null;
-  switch (token) {
+  switch (name) {
     case "trip":
       return trip?.kind === "trip" ? trip.name : null;
     case "event":
@@ -132,14 +143,20 @@ function tokenValue(token: string, f: PhotoFacts): string | null {
       return f.vehicle?.make ?? null;
     case "model":
       return f.vehicle?.model ?? null;
+    case "season":
+      return f.season ?? null;
+    case "sport":
+      return f.sport ?? null;
     default:
-      return f.vehicle?.facets[FACET_TOKEN[token]] ?? null;
+      return f.vehicle?.facets[FACET_TOKEN[name]] ?? null;
   }
 }
 
 // "{{" and "}}" are literal braces; anything else in braces is a token.
 const TOKEN = /\{\{|\}\}|\{([^{}]*)\}/g;
-const isToken = (t: string) => KNOWN_TOKENS.has(t) || (t.endsWith("?") && DATE_SET.has(t.slice(0, -1)));
+// "?" on a date token means empty, not Undated; "{season?}" reads the same as "{season}".
+const isToken = (t: string) =>
+  KNOWN_TOKENS.has(t) || (t.endsWith("?") && (DATE_SET.has(t.slice(0, -1)) || t === "season?"));
 
 /** `pattern` split into words and token names, alternating: even entries are words (escapes
  *  resolved), odd ones token names. */
@@ -180,7 +197,7 @@ export function renderFolderName(pattern: string, facts: PhotoFacts): string | n
   // NFC: macOS file APIs can hand back decomposed names, which would never match composed ones.
   const values = parts.map((p, i) => (i % 2 ? (tokenValue(p, facts)?.normalize("NFC").trim() ?? "") : null));
   const tokens = values.flatMap((v, i) =>
-    v === null ? [] : [{ i, w: words(v), free: FREE_TEXT.has(parts[i]) || v === UNDATED }],
+    v === null ? [] : [{ i, w: words(v), free: FREE_TEXT.has(parts[i].replace(/\?$/, "")) || v === UNDATED }],
   );
   for (const a of tokens) {
     // Dropped when an earlier token says the same, or another says it and more.

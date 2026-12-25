@@ -153,6 +153,7 @@ const generalRule = (layout: string[], branches?: FilingRule["branches"]): Filin
 });
 const byYearOther = ["fixed:By year", "name:{year} Miscellaneous", "name:{month short} {year}"];
 const vehiclesByDate = ["fixed:Vehicles", "name:{year}", "name:{date} {trip or place}"];
+const sportsByEvent = ["fixed:Sports", "name:{season}", "name:{date} {event}"];
 
 /** Ready-made rules per mode, the first used until the user picks. Wildlife's are
  *  FOLDER_LAYOUT_PRESETS. */
@@ -181,6 +182,16 @@ export const MODE_FILING_PRESETS: Partial<Record<Mode, { id: string; rules: Fili
       rules: generalRule(vehiclesByDate, [
         { when: "event", levels: ["fixed:Vehicles", "name:{year}", "name:{event} {year}", "name:Car {car number}"] },
         { when: "other", levels: vehiclesByDate },
+      ]),
+    },
+  ],
+  sports: [
+    {
+      id: "seasonAndEvent",
+      rules: generalRule(sportsByEvent, [
+        { when: "event", levels: sportsByEvent },
+        // A photo in no event yet.
+        { when: "other", levels: ["fixed:Sports", "name:{season?}", "name:{date}"] },
       ]),
     },
   ],

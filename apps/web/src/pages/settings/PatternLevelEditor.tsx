@@ -36,6 +36,7 @@ const PRESET_NAME: Record<string, [string, string]> = {
   makeAndModel: ["filing.pattern.presets.makeAndModel.name", "filing.pattern.presets.makeAndModel.description"],
   identity: ["filing.pattern.presets.identity.name", "filing.pattern.presets.identity.description"],
   eventAndCar: ["filing.pattern.presets.eventAndCar.name", "filing.pattern.presets.eventAndCar.description"],
+  seasonAndEvent: ["filing.pattern.presets.seasonAndEvent.name", "filing.pattern.presets.seasonAndEvent.description"],
 };
 
 /** The preview lines for a rule: one example path per branch, from the server. */
@@ -153,6 +154,8 @@ const TOKEN_LABEL: Record<PatternToken, string> = {
   "fleet number": "filing.pattern.tokens.fleetNumber",
   "car number": "filing.pattern.tokens.carNumber",
   "vessel name": "filing.pattern.tokens.vesselName",
+  season: "filing.pattern.tokens.season",
+  sport: "filing.pattern.tokens.sport",
 };
 
 /** One folder level per row, outermost first: the words as written plus details (year, trip...)

@@ -31,7 +31,7 @@ describe("vehicle tokens", () => {
     const vehicleTokens = ["kind", "make", "model", "registration", "fleet number", "car number", "vessel name"];
     for (const mode of ["wildlife", "general", "sports"] as const)
       expect(tokensAllowedFor(mode).some((t) => vehicleTokens.includes(t))).toBe(false);
-    expect(tokensAllowedFor("vehicles")).toEqual(PATTERN_TOKENS);
+    expect(tokensAllowedFor("vehicles")).toEqual(PATTERN_TOKENS.filter((t) => t !== "season" && t !== "sport"));
   });
 
   it("drop a level with no value", () => {

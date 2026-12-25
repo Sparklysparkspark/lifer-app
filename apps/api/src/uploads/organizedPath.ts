@@ -56,6 +56,9 @@ export function originalsFolder(
     camera?: string | null;
     /** A Vehicles photo's facts, for "name:" levels' vehicle tokens. */
     vehicle?: PhotoFacts["vehicle"];
+    /** A Sports photo's event's season and sport, for "name:" levels' {season} and {sport}. */
+    season?: string | null;
+    sport?: string | null;
     /** The region's country and province names (regions/photoPlace.ts). */
     country?: string | null;
     province?: string | null;
@@ -115,6 +118,8 @@ export function originalsFolder(
     province: opts.province ?? null,
     camera: opts.camera ?? null,
     vehicle: opts.vehicle,
+    season: opts.season ?? null,
+    sport: opts.sport ?? null,
   };
   // Stored "date:" and "dateLabel:" levels keep their own rendering below, never their patternOf
   // form, so existing paths stay put.
