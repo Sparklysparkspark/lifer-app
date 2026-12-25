@@ -149,4 +149,18 @@ eq(#Suggestions.keywordList(nil), 0, "no keywords")
 eq(Suggestions.hasPlace({ lat = 1, lon = 2 }), true, "GPS is a place")
 eq(Suggestions.hasPlace({ country = "Canada" }), true, "a country is a place")
 eq(Suggestions.hasPlace({ state = "Ontario", keywords = { "Red Fox" } }), false, "a state alone isn't")
+Suggestions.app = "Beaver"
+eq(Suggestions.label(choices[1]), "Red Fox (in Beaver)", "row copy names the app that answers")
+Suggestions.app = require("AppName")
+
+-- Which app the plugin names. LiferApi imports Lightroom modules only inside its functions.
+import = function() return {} end
+local LiferApi = require("LiferApi")
+eq(LiferApi.appNameFrom({ app = "lifer" }, true, "Beaver"), "Lifer", "Lifer answers here")
+eq(LiferApi.appNameFrom({ app = "beaver" }, true, "Lifer"), "Beaver", "Beaver answers here")
+eq(LiferApi.appNameFrom(nil, true, "Lifer"), "Lifer", "nothing answered: the stamp")
+eq(LiferApi.appNameFrom({ app = "lifer" }, false, "Beaver"), "Beaver", "a server: the stamp")
+eq(LiferApi.appNameFrom({ app = "other" }, true, "Lifer"), "Lifer", "an unknown build: the stamp")
+eq(LiferApi.menuTitle("Identify.lua"), "Identify species with Lifer", "menu title from Info.lua")
+eq(LiferApi.menuTitle("Connect.lua"), "Connect to Lifer", "connect title")
 print("ok")

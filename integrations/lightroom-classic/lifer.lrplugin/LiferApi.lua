@@ -1,16 +1,16 @@
--- Everything that talks to Lifer. One address, the one the user typed in Connect (the Lifer
--- desktop app on this computer by default, or their own server), and only Lifer's public routes
--- with the scoped key Lifer issued. Nothing here contacts any other host.
+-- Everything that talks to Lifer or Beaver. One address, the one the user typed in Connect (the
+-- desktop app on this computer by default, or their own server), and only the app's public routes
+-- with the scoped key it issued. Nothing here contacts any other host.
 local LrHttp = import "LrHttp"
 local LrPasswords = import "LrPasswords"
 local LrPrefs = import "LrPrefs"
 local LrTasks = import "LrTasks"
 local Json = require "Json"
+local STAMPED = require "AppName"
 
 local LiferApi = {}
 
 LiferApi.PLUGIN_ID = "app.lifer.lightroom-classic"
-LiferApi.PLUGIN_NAME = "Lifer for Lightroom Classic"
 LiferApi.SCOPES = { "userdata.read", "imports.write", "identify" }
 LiferApi.DEFAULT_ADDRESS = "http://127.0.0.1:4310"
 
@@ -52,20 +52,59 @@ local function statusOf(headers)
   return headers and headers.status or 0
 end
 
-LiferApi.NOT_CONNECTED = "Connect to Lifer first (Library > Plug-in Extras > Connect to Lifer)."
+local seen = {}
+
+-- What answers at the address, from the public /health route (no key): { app, instanceId }, or nil.
+-- Kept for a short while so one command asks once. Outside a task it only reads what it kept.
+function LiferApi.server(fresh)
+  local address = LiferApi.address()
+  local kept = seen.address == address
+  if kept and not fresh and os.time() - seen.at < 30 then return seen.value end
+  if not LrTasks.canYield() then return kept and seen.value or nil end
+  local text, info = LrHttp.get(address .. "/health", {}, 5)
+  local data = statusOf(info) == 200 and text and Json.decode(text) or nil
+  seen = { address = address, at = os.time(), value = type(data) == "table" and data or nil }
+  return seen.value
+end
+
+-- On this computer the app that answers names itself; a server's /health always says lifer, so a
+-- server, or no answer, takes the name stamped at install. Pure.
+function LiferApi.appNameFrom(health, isDesktop, stamped)
+  local app = isDesktop and type(health) == "table" and health.app
+  if app == "lifer" or app == "beaver" then return (app:gsub("^%l", string.upper)) end
+  return stamped
+end
+
+function LiferApi.appName()
+  return LiferApi.appNameFrom(LiferApi.server(), LiferApi.isDesktop(), STAMPED)
+end
+
+-- A menu item's title as installed, without its "...", for copy that names a menu path.
+function LiferApi.menuTitle(file)
+  local ok, info = pcall(require, "Info")
+  for _, item in ipairs(ok and type(info) == "table" and info.LrLibraryMenuItems or {}) do
+    if item.file == file then return (item.title:gsub("%.+$", "")) end
+  end
+  return STAMPED
+end
+
+function LiferApi.notConnected()
+  return "Connect to " .. LiferApi.appName() .. " first (Library > Plug-in Extras > " .. LiferApi.menuTitle("Connect.lua") .. ")."
+end
 
 -- The decoded answer, or nil, a sentence the user can read, the HTTP status (0 when Lifer didn't
 -- answer) and the error's `code` from Lifer, if any.
 local function answer(text, info)
   local status = statusOf(info)
+  local app = LiferApi.appName()
   if status == 0 or text == nil then
-    return nil, "Lifer didn't answer at " .. LiferApi.address() .. ". Is Lifer open?", 0
+    return nil, app .. " didn't answer at " .. LiferApi.address() .. ". Is " .. app .. " open?", 0
   end
   local data = Json.decode(text)
   local code = type(data) == "table" and data.code or nil
-  if status == 401 then return nil, "Lifer no longer accepts this connection. Connect again.", status end
+  if status == 401 then return nil, app .. " no longer accepts this connection. Connect again.", status end
   if status >= 400 then
-    return nil, (type(data) == "table" and data.error) or ("Lifer said no (" .. tostring(status) .. ")."), status, code
+    return nil, (type(data) == "table" and data.error) or (app .. " said no (" .. tostring(status) .. ")."), status, code
   end
   return data or {}
 end
@@ -79,7 +118,7 @@ end
 
 local function call(method, route, body, withKey)
   local headers = { { field = "Content-Type", value = "application/json" }, { field = "x-lifer-client", value = "1" } }
-  if withKey and not keyHeaders(headers) then return nil, LiferApi.NOT_CONNECTED, 401 end
+  if withKey and not keyHeaders(headers) then return nil, LiferApi.notConnected(), 401 end
   local url = LiferApi.address() .. route
   if method == "GET" then return answer(LrHttp.get(url, headers, 30)) end
   return answer(LrHttp.post(url, Json.encode(body or {}), headers, method, 600))
@@ -87,12 +126,12 @@ end
 
 LiferApi.call = call
 
--- Desktop: ask Lifer to show a code and wait for the user to Allow it in Lifer's window.
+-- Desktop: ask the app to show a code and wait for the user to Allow it in its window.
 -- `onCode` is told the code to show; `cancelled` is polled between checks.
 function LiferApi.pairOnDesktop(onCode, cancelled)
   local started, err = call("POST", "/api/plugins/v1/pair-requests", {
     pluginId = LiferApi.PLUGIN_ID,
-    name = LiferApi.PLUGIN_NAME,
+    name = LiferApi.appName() .. " for Lightroom Classic",
     scopes = LiferApi.SCOPES,
   }, false)
   if not started then return nil, err end
@@ -105,7 +144,7 @@ function LiferApi.pairOnDesktop(onCode, cancelled)
       LiferApi.saveKey(status.key)
       return true
     elseif status.status == "denied" then
-      return nil, "Lifer said no. Nothing was connected."
+      return nil, LiferApi.appName() .. " said no. Nothing was connected."
     elseif status.status == "expired" then
       return nil, "That request ran out of time. Try again."
     end
@@ -117,7 +156,7 @@ end
 function LiferApi.pairWithCode(code)
   local paired, err = call("POST", "/api/plugins/v1/pair", {
     pluginId = LiferApi.PLUGIN_ID,
-    name = LiferApi.PLUGIN_NAME,
+    name = LiferApi.appName() .. " for Lightroom Classic",
     scopes = LiferApi.SCOPES,
     code = code,
   }, false)
@@ -159,7 +198,7 @@ end
 -- the photo's own path, lets Lifer use what it already knows about that photo.
 function LiferApi.identifyUpload(filePath, hints, liferPath)
   local headers = keyHeaders({ { field = "x-lifer-client", value = "1" } })
-  if not headers then return nil, LiferApi.NOT_CONNECTED, 401 end
+  if not headers then return nil, LiferApi.notConnected(), 401 end
   local content = { { name = "file", filePath = filePath, fileName = "photo.jpg", contentType = "image/jpeg" } }
   for k, v in pairs(hints) do
     -- A list (the keywords) goes one item per line.

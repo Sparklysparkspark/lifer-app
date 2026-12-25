@@ -27,7 +27,7 @@ local CONFIRM_BATCH = 500
 local RENDER_EDGE = 1600
 
 local function offerConnect(message)
-  if LrDialogs.confirm("Couldn't reach Lifer", message, "Connect to Lifer...") == "ok" then ConnectDialog.show() end
+  if LrDialogs.confirm("Couldn't reach " .. LiferApi.appName(), message, LiferApi.menuTitle("Connect.lua") .. "...") == "ok" then ConnectDialog.show() end
 end
 
 local function present(text)
@@ -119,7 +119,7 @@ local function identifyAll(rows, progress)
       elseif status == 0 or status == 401 then
         stop = { message = err, connect = true }
       elseif code == "missing_scope" then
-        stop = { message = "Connect to Lifer again to allow identifying.", connect = true }
+        stop = { message = "Connect to " .. LiferApi.appName() .. " again to allow identifying.", connect = true }
       elseif code == "models_not_ready" then
         stop = { message = err }
       else
@@ -221,7 +221,7 @@ end
 local function applyKeywords(catalog, chosen, known)
   local layout = Keywords.learnLayout(keywordEntries(catalog), known)
   local made = {}
-  return catalog:withWriteAccessDo("Identify species with Lifer", function()
+  return catalog:withWriteAccessDo(LiferApi.menuTitle("Identify.lua"), function()
     -- Keywords made in this change can't be found again until it ends, so each path is made once.
     local function keywordAt(place)
       local parent, key
@@ -255,7 +255,8 @@ local function tellLifer(chosen)
     if #photos > 0 then
       local answer, err, _, code = LiferApi.confirmSpecies(photos)
       if not answer then
-        counts.problem = code == "missing_scope" and "Connect to Lifer again so Lifer can match these species too." or err
+        local app = LiferApi.appName()
+        counts.problem = code == "missing_scope" and "Connect to " .. app .. " again so " .. app .. " can match these species too." or err
         return counts
       end
       for _, r in ipairs(answer.results or {}) do
@@ -295,7 +296,7 @@ local function askPlace(context, rows)
       bind_to_object = props,
       spacing = f:control_spacing(),
       f:static_text {
-        title = plural(missing, "photo has", "photos have") .. " no location. Lifer only suggests species found there.",
+        title = plural(missing, "photo has", "photos have") .. " no location. " .. LiferApi.appName() .. " only suggests species found there.",
         width = 380, height_in_lines = 2,
       },
       f:popup_menu { items = items, value = LrView.bind "place", width_in_chars = 30 },
@@ -317,6 +318,8 @@ LrTasks.startAsyncTask(function()
     local photos = catalog:getTargetPhotos()
     if #photos == 0 then return end
     if not ConnectDialog.ensure() then return end
+    local app = LiferApi.appName()
+    Suggestions.app = app
 
     local meta = catalog:batchGetRawMetadata(photos, { "path", "gps", "dateTimeOriginal", "isVideo" })
     local named = catalog:batchGetFormattedMetadata(photos, { "isoCountryCode", "country", "stateProvince", "keywordTags" })
@@ -326,14 +329,14 @@ LrTasks.startAsyncTask(function()
     end
     if not askPlace(context, rows) then return end
 
-    local progress = LrProgressScope { title = "Identifying with Lifer", functionContext = context }
+    local progress = LrProgressScope { title = "Identifying with " .. app, functionContext = context }
     progress:setCancelable(true)
     local stop = identifyAll(rows, progress)
     local cancelled = progress:isCanceled()
     progress:done()
     if stop then
       if stop.connect then return offerConnect(stop.message) end
-      return LrDialogs.message("Lifer can't identify yet", stop.message, "warning")
+      return LrDialogs.message(app .. " can't identify yet", stop.message, "warning")
     end
     -- A cancelled run still offers what it found.
     if cancelled then
@@ -393,10 +396,10 @@ LrTasks.startAsyncTask(function()
       local list
       props, list = reviewRows(context, listed, searchList)
       local header = auto and (plural(confident, "confident match", "confident matches") .. " will be applied. Check the rest.")
-        or "Check Lifer's answers, then apply."
+        or ("Check " .. app .. "'s answers, then apply.")
       if hiddenCount > 0 then header = header .. " " .. plural(hiddenCount, "more photo isn't", "more photos aren't") .. " listed; run again on them." end
       local result = LrDialogs.presentModalDialog {
-        title = "Identify species with Lifer",
+        title = LiferApi.menuTitle("Identify.lua"),
         contents = f:column {
           spacing = f:control_spacing(),
           bind_to_object = props,
@@ -420,9 +423,9 @@ LrTasks.startAsyncTask(function()
 
     local counts = tellLifer(chosen)
     local lines = {}
-    if counts.same > 0 then lines[#lines + 1] = "Lifer has the same species for " .. plural(counts.same, "photo") .. "." end
+    if counts.same > 0 then lines[#lines + 1] = app .. " has the same species for " .. plural(counts.same, "photo") .. "." end
     if counts.differs > 0 then
-      lines[#lines + 1] = plural(counts.differs, "photo has", "photos have") .. " another species you chose in Lifer, kept as is."
+      lines[#lines + 1] = plural(counts.differs, "photo has", "photos have") .. " another species you chose in " .. app .. ", kept as is."
     end
     if counts.problem then lines[#lines + 1] = counts.problem end
     LrDialogs.message("Tagged " .. plural(#chosen, "photo"), table.concat(lines, " "), "info")

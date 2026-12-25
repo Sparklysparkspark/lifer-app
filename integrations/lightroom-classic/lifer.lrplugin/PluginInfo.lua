@@ -6,10 +6,10 @@ local function sectionsForTopOfDialog(f, _)
   local bind = LrView.bind
   return {
     {
-      title = "Lifer",
+      title = LiferApi.appName(),
       bind_to_object = prefs,
       f:static_text {
-        title = "To name the species in your photos, select them, then choose Library > Plug-in Extras > Identify species with Lifer.",
+        title = "To name the species in your photos, select them, then choose Library > Plug-in Extras > " .. LiferApi.menuTitle("Identify.lua") .. ".",
         width = 420, height_in_lines = 2, font = "<system/bold>",
       },
       f:static_text {

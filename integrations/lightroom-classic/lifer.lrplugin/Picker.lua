@@ -15,7 +15,7 @@ local function title(s)
 end
 
 -- Returns { species, copyRating } or nil when cancelled. With `opts.withRating`, offers to copy
--- Lifer's best rating. A typed scientific name that isn't listed is looked up in Lifer.
+-- the app's best rating. A typed scientific name that isn't listed is looked up in the app.
 function Picker.choose(list, opts)
   local result
   LrFunctionContext.callWithContext("liferPick", function(context)
@@ -39,7 +39,7 @@ function Picker.choose(list, opts)
       f:edit_field { value = LrView.bind "query", immediate = true, width_in_chars = 36 },
       f:popup_menu { items = LrView.bind "items", value = LrView.bind "pick", width_in_chars = 36 },
       opts.withRating and f:checkbox {
-        title = "Give unrated photos Lifer's best star rating for this species", value = LrView.bind "rating",
+        title = "Give unrated photos " .. LiferApi.appName() .. "'s best star rating for this species", value = LrView.bind "rating",
       } or nil,
     }
     if LrDialogs.presentModalDialog { title = opts.title, contents = contents, actionVerb = opts.actionVerb or "Choose" } == "ok" then

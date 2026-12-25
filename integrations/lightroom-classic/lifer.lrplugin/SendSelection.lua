@@ -19,15 +19,16 @@ local function deleteStaleExports(temp)
 end
 
 LrTasks.startAsyncTask(function()
+  local app = LiferApi.appName()
   if not LiferApi.isDesktop() then
-    LrDialogs.message("Send to the Lifer app", "Sending photos works with the Lifer app on this computer. For a server, import them in Lifer's own import page.", "info")
+    LrDialogs.message("Send to the " .. app .. " app", "Sending photos works with the " .. app .. " app on this computer. For a server, import them in " .. app .. "'s own import page.", "info")
     return
   end
   local photos = LrApplication.activeCatalog():getTargetPhotos()
   if #photos == 0 then return end
   if not ConnectDialog.ensure() then return end
-  if LrDialogs.confirm("Send " .. #photos .. " photo" .. (#photos == 1 and "" or "s") .. " to Lifer?",
-      "Lightroom makes full-size JPEG copies, with your keywords and ratings, and Lifer adds them and works out the species. Your Lightroom photos aren't changed.", "Send") ~= "ok" then
+  if LrDialogs.confirm("Send " .. #photos .. " photo" .. (#photos == 1 and "" or "s") .. " to " .. app .. "?",
+      "Lightroom makes full-size JPEG copies, with your keywords and ratings, and " .. app .. " adds them and works out the species. Your Lightroom photos aren't changed.", "Send") ~= "ok" then
     return
   end
 
@@ -53,7 +54,7 @@ LrTasks.startAsyncTask(function()
       LR_outputSharpeningOn = false,
     },
   }
-  local progress = LrProgressScope { title = "Preparing photos for Lifer" }
+  local progress = LrProgressScope { title = "Preparing photos for " .. app }
   local done = 0
   for _, rendition in session:renditions() do
     rendition:waitForRender()
@@ -65,12 +66,12 @@ LrTasks.startAsyncTask(function()
   local started, err = LiferApi.importFolder(folder)
   if not started then
     LrFileUtils.delete(folder)
-    LrDialogs.message("Couldn't send to Lifer", err, "warning")
+    LrDialogs.message("Couldn't send to " .. app, err, "warning")
     return
   end
-  LrDialogs.message("Sent to Lifer", "Lifer is adding the photos in the background. You can keep working.", "info")
+  LrDialogs.message("Sent to " .. app, app .. " is adding the photos in the background. You can keep working.", "info")
 
-  -- Lifer copies from the folder while it runs, so it goes only once Lifer says the import ended.
+  -- The app copies from the folder while it runs, so it goes only once it says the import ended.
   -- A check that gets no answer proves nothing; after many in a row the day-old cleanup takes it.
   local misses = 0
   for _ = 1, 7200 do

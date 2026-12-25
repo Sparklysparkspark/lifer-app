@@ -1,6 +1,9 @@
 -- How Lifer's answer for one photo reads in the results dialog. Pure, so it runs outside Lightroom.
 local Suggestions = {}
 
+-- The app's name in row copy; Identify sets it to the app that answers.
+Suggestions.app = require "AppName"
+
 -- A species as the plugin keeps it, from a suggestion in Lifer's answer.
 function Suggestions.species(s)
   return {
@@ -38,7 +41,7 @@ end
 
 -- "Bald Eagle 92%", as the alternatives popup lists it.
 function Suggestions.label(species)
-  if species.inLifer then return Suggestions.name(species) .. " (in Lifer)" end
+  if species.inLifer then return Suggestions.name(species) .. " (in " .. Suggestions.app .. ")" end
   if species.named then return Suggestions.name(species) .. " (from your folder or keyword)" end
   if species.matchPercent then return Suggestions.name(species) .. " " .. math.floor(species.matchPercent + 0.5) .. "%" end
   return Suggestions.name(species)
@@ -52,7 +55,7 @@ end
 function Suggestions.summary(answer)
   -- What Lifer already has wins: the folder or the user named it, which beats a guess.
   if answer.inLifer then
-    return "In Lifer: " .. Suggestions.name(Suggestions.choices(answer)[1]), answer.inLifer.confirmed == true
+    return "In " .. Suggestions.app .. ": " .. Suggestions.name(Suggestions.choices(answer)[1]), answer.inLifer.confirmed == true
   end
   if answer.notWildlife then
     return "No wildlife found", false
