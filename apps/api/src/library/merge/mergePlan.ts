@@ -14,6 +14,9 @@ export interface CopiedTable {
   sql?: Record<string, string>;
   /** Only rows that copied rows point at (a catalog with the person's own entries in it). */
   referencedOnly?: boolean;
+  /** Left out (and recorded) for a row of this table already here: work queued on the other
+   *  library's copy, never done to this library's. */
+  newOnly?: string;
 }
 
 export const COPIED: Record<string, CopiedTable> = {
@@ -76,12 +79,12 @@ export const COPIED: Record<string, CopiedTable> = {
   capture_written_metadata: {},
   id_model_capture_embeddings: {},
   original_copies: {},
-  filing_queue: {},
+  filing_queue: { newOnly: "originals" },
   copy_removals: {},
   deferred_source_trash: {},
   drive_substitutes: {},
   fingerprint_collisions: {},
-  moved_photo_reviews: {},
+  moved_photo_reviews: { newOnly: "originals" },
   ignored_library_files: {},
   ignored_library_folders: {},
   import_skipped_files: {},

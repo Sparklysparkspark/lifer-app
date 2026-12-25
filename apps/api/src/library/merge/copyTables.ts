@@ -252,15 +252,21 @@ export async function insertRows(
   return Number(res.rows[0].added);
 }
 
-/** Records rows left out because a secret in them can't be read here. */
-export async function recordSecretsDropped(ctx: CopyContext, meta: TableMeta, rows: Row[]): Promise<void> {
+/** Records rows left out: by default because a secret in them can't be read here. */
+export async function recordLeftOut(
+  ctx: CopyContext,
+  meta: TableMeta,
+  rows: Row[],
+  action = "secret-dropped",
+  detail: Record<string, string> | null = null,
+): Promise<void> {
   if (rows.length === 0) return;
   const key = meta.pk.length > 0 ? meta.pk : meta.columns.map((c) => c.name);
   await ctx.target.query(
-    `INSERT INTO library_merge_log (merge_id, table_name, action, source_key)
-     SELECT $2, $3, 'secret-dropped', ${keyJson(key, "r")}
+    `INSERT INTO library_merge_log (merge_id, table_name, action, source_key, detail)
+     SELECT $2, $3, $4, ${keyJson(key, "r")}, $5
      FROM jsonb_populate_recordset(NULL::${q(meta.name)}, $1::jsonb) r ON CONFLICT DO NOTHING`,
-    [JSON.stringify(rows), ctx.mergeId, meta.name],
+    [JSON.stringify(rows), ctx.mergeId, meta.name, action, detail],
   );
 }
 

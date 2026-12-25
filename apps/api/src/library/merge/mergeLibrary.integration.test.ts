@@ -437,6 +437,29 @@ describe.skipIf(!url)("library merge", () => {
     expect(dest).toEqual([{ confirmed_at: null }]);
   });
 
+  it("never moves a file of a photo here for a move the other library had waiting", async () => {
+    await seedHere();
+    await seedThere();
+    await original(here, H.c1, H.volume, "dup-here.jpg");
+    await there.query(
+      `INSERT INTO filing_queue (user_id, original_id, volume_id, action, filing_kind)
+       SELECT user_id, id, $2, 'move', 'original' FROM originals WHERE capture_id = ANY($1::uuid[])`,
+      [[T.dup, T.onShared], T.only],
+    );
+    await runMerge(options());
+    const queued = await here.query(
+      `SELECT o.capture_id FROM filing_queue f JOIN originals o ON o.id = f.original_id ORDER BY 1`,
+    );
+    expect(queued.rows.map((r) => r.capture_id)).toEqual([T.onShared]);
+    expect(
+      (
+        await here.query(
+          `SELECT count(*)::int AS n FROM library_merge_log WHERE table_name = 'filing_queue' AND action = 'dropped'`,
+        )
+      ).rows[0].n,
+    ).toBe(1);
+  });
+
   it("undo keeps what the person built on the merge since", async () => {
     await seedHere();
     await seedThere();

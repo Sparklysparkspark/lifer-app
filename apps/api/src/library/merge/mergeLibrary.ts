@@ -29,7 +29,7 @@ import {
   q,
   readPage,
   readSchema,
-  recordSecretsDropped,
+  recordLeftOut,
   type CopyContext,
   type Fk,
   type TableMeta,
@@ -268,16 +268,23 @@ async function copyTable(
 ): Promise<void> {
   const plan = COPIED[meta.name];
   const where = plan.referencedOnly ? referencedBy(copy.schema, meta) : "true";
+  const onOld = plan.newOnly ? meta.fks.find((fk) => fk.refTable === plan.newOnly && fk.columns.length === 1) : null;
   const write = async (rows: Row[]) => {
     const carried: Row[] = [];
     const unreadable: Row[] = [];
+    const queuedOnOld: Row[] = [];
     for (const r of rows) {
       if (skip(r)) continue;
+      if (onOld && copy.maps.get(onOld.refTable)?.has(r[onOld.columns[0]] as string)) {
+        queuedOnOld.push(r);
+        continue;
+      }
       const c = carryRow(copy, meta, r, plan);
       if (c) carried.push(c);
       else unreadable.push(r);
     }
-    await recordSecretsDropped(copy, meta, unreadable);
+    await recordLeftOut(copy, meta, unreadable);
+    await recordLeftOut(copy, meta, queuedOnOld, "dropped", { reason: "queued on a copy already here" });
     await insertRows(copy, meta, plan, await matchExisting(copy, meta, plan, carried), deferred);
   };
   const self = selfRef(meta);
