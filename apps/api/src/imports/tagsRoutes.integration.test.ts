@@ -198,32 +198,35 @@ describe.skipIf(!url)("facet tags from connected apps", () => {
     expect((await rowsOf(id)).filter((r) => r.source === "app:com.example.cull")).toEqual([]);
   }, 60_000);
 
-  it("keeps a tag the user removed out, and a tag the user kept as theirs", async () => {
+  it("keeps a tag the user removed out, and gives the user only the tags they added", async () => {
     const id = await newPhoto();
     await send([{ captureId: id, tags: [team("Lions"), team("Owls"), team("Bears", "suggested")] }]);
-    const edit = await app.inject({
-      method: "PATCH",
-      url: `/api/captures/${id}/tags`,
-      payload: { tags: ["Team|Owls"] },
-      headers: { "x-api-key": APP_KEY },
-    });
+    const save = (tags: string[]) =>
+      app.inject({
+        method: "PATCH",
+        url: `/api/captures/${id}/tags`,
+        payload: { tags },
+        headers: { "x-api-key": APP_KEY },
+      });
+    // Owls removed; Lions left as it was; a plain tag and a player added.
+    const edit = await save(["Team|Lions", "flight", "Player|Sam Doe"]);
     expect(edit.statusCode, edit.body).toBe(200);
-    expect((await rowsOf(id)).map((r) => [r.tag, r.state])).toEqual([
-      ["Team|Bears", "suggested"],
-      ["Team|Lions", "rejected"],
-      ["Team|Lions", "rejected"],
-      ["Team|Owls", "confirmed"],
+    expect((await rowsOf(id)).map((r) => [r.tag, r.source, r.state])).toEqual([
+      ["Team|Bears", "app:com.example.cull", "suggested"],
+      ["Team|Lions", "app:com.example.cull", "confirmed"],
+      ["Team|Owls", "app:com.example.cull", "rejected"],
+      ["Player|Sam Doe", "user", "confirmed"],
+      ["Team|Owls", "user", "rejected"],
     ]);
     const res = await send([{ captureId: id, tags: [team("Lions"), team("Owls"), team("Bears", "suggested")] }]);
     expect(res.json().results[0].tags.map((t: { result: string }) => t.result)).toEqual([
+      "already",
       "rejected",
       "already",
-      "already",
     ]);
-    expect(await tagsOf(id)).toEqual(["Team|Owls"]);
-    // Owls is the user's now: the app's next send without it leaves it.
+    // Lions is still the app's, so its empty send clears it; the user's player and plain tag stay.
     await send([{ captureId: id, tags: [] }]);
-    expect(await tagsOf(id)).toEqual(["Team|Owls"]);
+    expect(await tagsOf(id)).toEqual(["flight", "Player|Sam Doe"]);
   }, 60_000);
 
   it("lets an app adopt a facet tag read from a file, never one the user removed", async () => {

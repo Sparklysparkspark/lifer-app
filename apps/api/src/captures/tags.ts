@@ -61,14 +61,15 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const rawTags = request.body.tags;
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
 
-      // The user wins over a connected app: facet tags they keep or add become theirs, and tags
-      // they remove are rejected, so an app's re-send doesn't bring them back.
+      // The user wins over a connected app: facet tags they add become theirs, and tags they remove
+      // are rejected, so an app's re-send doesn't bring them back. Tags left as they were keep their owner.
       const res = await pool.query<{ tags: string[] }>(
         `WITH old AS (SELECT id, tags FROM library_captures WHERE id = $2 AND user_id = $3 FOR UPDATE),
               upd AS (UPDATE captures_all c SET tags = $1 FROM old WHERE c.id = old.id RETURNING c.id, c.tags),
-              took AS (DELETE FROM capture_tag_sources s USING upd
-                        WHERE s.capture_id = upd.id AND s.tag = ANY($1) AND s.source <> $4),
-              mine AS (${markFacetTags("upd.id", "upd, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5")}),
+              took AS (DELETE FROM capture_tag_sources s USING old
+                        WHERE s.capture_id = old.id AND s.tag = ANY($1) AND NOT s.tag = ANY(old.tags)
+                          AND s.source <> $4),
+              mine AS (${markFacetTags("old.id", "old, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5", "NOT t = ANY(old.tags)")}),
               gone AS (UPDATE capture_tag_sources s SET state = 'rejected', updated_at = now() FROM old
                         WHERE s.capture_id = old.id AND s.tag = ANY(old.tags) AND NOT s.tag = ANY($1)
                           AND s.source <> $4),
