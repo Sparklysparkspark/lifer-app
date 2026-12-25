@@ -271,7 +271,16 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 30, g: 60 * i, b: 150 } } })
         .jpeg()
         .toFile(path.join(card, name));
-    const domains = { "match.jpg": "sports", "./car.jpg": "vehicles", "gone.jpg": "sports" };
+    // A bare RAW, with no edited copy to join.
+    await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 90, g: 10, b: 10 } } })
+      .jpeg()
+      .toFile(path.join(card, "keeper.CR3"));
+    const domains = {
+      "match.jpg": "sports",
+      "./car.jpg": "vehicles",
+      "keeper.CR3": "sports",
+      "gone.jpg": "sports",
+    };
     const before = await db.query<{ modes: string[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
     const { forgetModes } = await import("../lib/modes.js");
     const setModes = async (modes: string[]) => {
@@ -302,7 +311,12 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
         [ids],
       );
       const domainOf = (name: string) => rows.rows.find((r) => r.id === files.get(name)?.captureId)?.domain;
-      expect(["match.jpg", "car.jpg", "other.jpg"].map(domainOf)).toEqual(["sports", "general", "general"]);
+      expect(["match.jpg", "car.jpg", "other.jpg", "keeper.CR3"].map(domainOf)).toEqual([
+        "sports",
+        "general",
+        "general",
+        "sports",
+      ]);
     } finally {
       await setModes(before.rows[0].modes);
       await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = ANY($1)`, [ids]);
