@@ -3,7 +3,7 @@
 import { startBeaverFirstRun, watchApiPaths } from "../support/beaverFirstRun.js";
 import { expect, test } from "../support/test.js";
 
-test("General alone reaches the library and never asks for the pack index or regions", async ({ page }) => {
+test("General alone reaches the library and never asks for packs or regions", async ({ page }) => {
   const paths = watchApiPaths(page);
   await startBeaverFirstRun(page);
 
@@ -17,5 +17,7 @@ test("General alone reaches the library and never asks for the pack index or reg
 
   const settings = await (await page.request.get("/api/settings")).json();
   expect(settings.modes).toEqual(["general"]);
-  expect(paths.filter((p) => p === "/offline-packs/index" || p.startsWith("/regions"))).toEqual([]);
+  // Past the update banner's delayed check (UpdatesBanner.tsx), which would ask the server for the pack list.
+  await page.waitForTimeout(6_000);
+  expect(paths.filter((p) => p.startsWith("/offline-packs") || p.startsWith("/regions"))).toEqual([]);
 });

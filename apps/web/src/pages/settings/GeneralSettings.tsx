@@ -25,6 +25,7 @@ import MapSettingsRows from "./MapSettingsRows";
 import PhotoEditorRow from "./PhotoEditorRow";
 import { useServerSetting } from "./useServerSetting";
 import { useSettings } from "../../hooks/useSettings";
+import { useModes } from "../../hooks/useModes";
 import Switch from "../../components/Switch";
 import { useSpeciesNamePrefs, type AlsoShow } from "../../lib/speciesName";
 import { saveSpeciesNames, usePersistedFlag } from "../collection/useCollectionDisplayPrefs";
@@ -354,15 +355,17 @@ function AppUpdateRows() {
     if (autoChecks > 0) void runUpdateCheck();
   }, [autoChecks, runUpdateCheck]);
 
+  // Packs are Wildlife's: without it there's nothing to update, and no pack list to fetch.
+  const wildlife = useModes().includes("wildlife");
   useEffect(() => {
-    if (!online) return;
+    if (!online || !wildlife) return;
     api
       .get<{ updateCount: number }>("/offline-packs/updates-summary")
       .then((res) => setPackUpdateCount(res.updateCount))
       .catch(() => {
         // Optional extra line; the packs page shows the real state.
       });
-  }, [online]);
+  }, [online, wildlife]);
 
   async function installUpdate() {
     if (!update) return;

@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { storeManagedUpdates } from "../lib/platform";
 import { api } from "../api/client";
 import { usePackDownloadStatus } from "../hooks/usePackDownloadStatus";
+import { useModes } from "../hooks/useModes";
 import { useIsTauri } from "../hooks/useDeploymentMode";
 import { useOnline } from "../hooks/useOnline";
 import { formatBytes } from "../lib/format";
@@ -109,12 +110,13 @@ export default function UpdatesBanner() {
     };
   }, [online, isTauri]);
 
-  // A few seconds in: a launch's first screens come before an update notice.
+  // A few seconds in: a launch's first screens come before an update notice. Packs are Wildlife's.
+  const wildlife = useModes().includes("wildlife");
   useEffect(() => {
-    if (!online) return;
+    if (!online || !wildlife) return;
     const timer = setTimeout(refetchPackSummary, UPDATES_CHECK_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [online, refetchPackSummary]);
+  }, [online, wildlife, refetchPackSummary]);
 
   // Re-checked on leaving Offline packs, where something may have just downloaded, not on arriving.
   const onPacksPage = location.pathname === SPECIES_DOWNLOADS_PATH;
