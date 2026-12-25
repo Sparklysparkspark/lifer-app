@@ -4,7 +4,7 @@ export type Mode = (typeof MODES)[number];
 
 // The modes this build has pages for; the API accepts these and the settings and first run list them.
 // A mode joins here in the commit that adds its page.
-export const BUILT_MODES = ["wildlife", "vehicles", "general"] as const;
+export const BUILT_MODES = ["wildlife", "vehicles", "sports", "general"] as const;
 export type BuiltMode = (typeof BUILT_MODES)[number];
 
 // The desktop builds made from this code: Lifer (Wildlife) and Beaver (modes the user picks).

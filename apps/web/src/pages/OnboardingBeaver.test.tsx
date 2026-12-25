@@ -91,6 +91,14 @@ describe("Beaver first run", () => {
     expect(paths.some((p) => p.startsWith("/offline-packs") || p.startsWith("/regions"))).toBe(false);
   });
 
+  it("offers Sports and saves it with nothing else to set up", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(i18n.t("library.modes.sports")) }));
+    fireEvent.click(await button(i18n.t("onboarding.continue")));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/settings/modes", { modes: ["sports"] }));
+    await screen.findByRole("heading", { name: i18n.t("onboarding.done.title") });
+  });
+
   it("Back returns to the step before", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(i18n.t("library.modes.general")) }));

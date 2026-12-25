@@ -1,5 +1,5 @@
-// Runs the suite under LIFER_TEST_MODES (CI: wildlife, wildlife,general, general): test accounts
-// inserted without modes take that set from the column default. Restored when the run ends.
+// Runs the suite under LIFER_TEST_MODES (CI: wildlife, wildlife,general, general, general,sports):
+// test accounts inserted without modes take that set from the column default. Restored when the run ends.
 import pg from "pg";
 import { MODES } from "@lifer/shared";
 

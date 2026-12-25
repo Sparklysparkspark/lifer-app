@@ -31,7 +31,7 @@
     "test:e2e:main": "npm run test:e2e -- --project=first-run --project=signed-in --project=sign-in",
     "test:e2e:extreme": "npm run test:e2e -- --project=extreme --project=search-golden --no-deps",
     "test:e2e:sparse-empty": "npm run test:e2e -- --project=sparse --project=empty --no-deps",
-    "test:e2e:beaver": "npm run build -w web && npm run build -w api && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-general && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-wildlife && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-vehicles",
+    "test:e2e:beaver": "npm run build -w web && npm run build -w api && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-general && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-wildlife && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-vehicles && playwright test -c e2e/playwright.beaver.config.ts --project=beaver-sports",
     "e2e:visual": "npm run build -w web && npm run build -w api && playwright test -c e2e/playwright.visual.config.ts",
     "screens": "npm run build -w web && npm run build -w api && tsx e2e/screens/run.ts",
     "seed:extreme": "tsx e2e/support/extremeLibrary.ts",

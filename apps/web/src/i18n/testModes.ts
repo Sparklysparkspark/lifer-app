@@ -1,5 +1,5 @@
-// The mode set this run's accounts take (LIFER_TEST_MODES; CI runs wildlife, wildlife,general and
-// general). Tests that set modes themselves are unchanged.
+// The mode set this run's accounts take (LIFER_TEST_MODES; CI runs wildlife, wildlife,general,
+// general and general,sports). Tests that set modes themselves are unchanged.
 import { MODES, type Mode } from "@lifer/shared";
 import { describe, it } from "vitest";
 

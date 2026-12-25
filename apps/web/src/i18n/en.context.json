@@ -1422,10 +1422,11 @@
       "footer": "Note under the mode switches: turning one off hides it, never deletes photos.",
       "loading": "Progress line under Wildlife while its species list loads in the background.",
       "loadingCount": "Same, with counts; {done} and {total} are numbers.",
-      "off": "Toast after turning a mode off; {mode} is its name (Wildlife or General).",
+      "off": "Toast after turning a mode off; {mode} is its name (Wildlife, Vehicles, Sports or General).",
       "undo": "Toast button that turns the mode back on.",
       "saveFailed": "Error under the mode switches when saving fails.",
-      "vehicles": "One line under the Vehicles switch in Settings > Modes."
+      "vehicles": "One line under the Vehicles switch in Settings > Modes.",
+      "sports": "One line under the Sports switch in Settings > Modes."
     },
     "help": "Link at the bottom of the Settings sidebar to the online Settings documentation.",
     "integrations": {
@@ -2243,7 +2244,8 @@
       "matchSpecies": "Button on that notice: opens the Review page, where each photo gets a suggested species to confirm."
     },
     "modes": {
-      "vehicles": "First-run card line for Vehicles, under its name."
+      "vehicles": "First-run card line for Vehicles, under its name.",
+      "sports": "First-run card line for Sports, under its name."
     },
     "skip": "First-run button that moves on with the default choices.",
     "vehicles": {

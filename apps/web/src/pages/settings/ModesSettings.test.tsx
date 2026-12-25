@@ -57,6 +57,17 @@ describe("ModesSettings", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/settings/modes", { modes: ["general", "wildlife"] }));
   });
 
+  it("offers Sports, and turning it off keeps its photos with Undo", async () => {
+    modes = ["general", "sports"];
+    show();
+    expect(screen.getByText("Games and meets, filed by event, with teams and players")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Sports" }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/settings/modes", { modes: ["general"] }));
+    await waitFor(() =>
+      expect(toast.show).toHaveBeenCalledWith("Sports is off. Its photos are kept.", expect.anything()),
+    );
+  });
+
   it("won't switch off the last mode", () => {
     modes = ["general"];
     show();

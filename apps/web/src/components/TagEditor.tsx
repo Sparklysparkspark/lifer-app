@@ -167,16 +167,15 @@ export default function TagEditor({
                       e.preventDefault();
                       commitTags(s.tags);
                     }}
-                    className={`block w-full px-2.5 py-1 text-left text-footnote ${
-                      i < rich.length ? "line-clamp-2 break-words" : "truncate"
-                    } ${
+                    className={`block w-full px-2.5 py-1 text-left text-footnote ${i < rich.length ? "" : "truncate"} ${
                       dark ? "text-white hover:bg-white/10" : "text-ink hover:bg-surface-muted"
                     } ${
                       // design-token: the Lightbox's black backdrop ignores the theme, as the row's hover does
                       i === active ? (dark ? "bg-white/10" : "bg-surface-muted") : ""
                     }`}
                   >
-                    {s.label}
+                    {/* Clamped inside the padding, so a third line never peeks through it. */}
+                    {i < rich.length ? <span className="line-clamp-2 break-words">{s.label}</span> : s.label}
                   </button>
                 ))}
               </div>,

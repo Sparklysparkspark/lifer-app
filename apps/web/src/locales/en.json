@@ -2461,6 +2461,7 @@
       "wildlife": "Birds and other animals, by species",
       "general": "Everything else, by date and folder",
       "vehicles": "Cars, aircraft, boats and trains, by make and model",
+      "sports": "Games and meets, filed by event, with teams and players",
       "saveFailed": "Couldn't save your choice"
     },
     "filing": {
@@ -3281,6 +3282,7 @@
       "wildlife": "Birds and other animals, by species",
       "general": "Everything else, by date and folder",
       "vehicles": "Cars, aircraft, boats and trains",
+      "sports": "Games and meets, filed by event, with teams and players",
       "footer": "Turning a mode off only hides it. Its photos stay in your library and come back when you turn it on again.",
       "loading": "Loading the species list. You can keep working.",
       "loadingCount": "Loading the species list: {done} of {total}. You can keep working.",

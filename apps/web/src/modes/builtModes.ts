@@ -12,6 +12,11 @@ export const MODE_TEXT = {
     settings: "settings.modes.vehicles",
     firstRun: "onboarding.modes.vehicles",
   },
+  sports: {
+    name: "library.modes.sports",
+    settings: "settings.modes.sports",
+    firstRun: "onboarding.modes.sports",
+  },
   general: { name: "library.modes.general", settings: "settings.modes.general", firstRun: "onboarding.modes.general" },
 } as const;
 

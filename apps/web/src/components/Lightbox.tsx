@@ -13,6 +13,7 @@ import { AppearanceBadges, AppearanceModal } from "./Appearance";
 import { NO_APPEARANCE } from "../lib/appearance";
 import { formatCoordinates } from "../lib/coordinates";
 import TagEditor from "./TagEditor";
+import { useRosterTagging } from "../pages/sports/useRosterTagging";
 import type { SpeciesResult } from "./SpeciesPicker";
 import Tip from "./Tip";
 import { markDragBlocked } from "../lib/modalDragBlock";
@@ -353,6 +354,10 @@ export default function Lightbox({
   // The vehicle routes are only there with Vehicles on.
   const vehiclesOn = modes.includes("vehicles");
   const isVehicle = (s: LightboxSlide | undefined) => vehiclesOn && !!s?.captureId && s.domain === "vehicles";
+  // A Sports photo's tag field offers the roster: names, #23 and =23=.
+  const roster = useRosterTagging(
+    modes.includes("sports") && !!slides[index]?.onTagsChange && slides[index]?.domain === "sports",
+  );
   const vehicleKeys = useRef<VehicleChipKeys | null>(null);
   const location = useLocation();
   const [controlsIdle, setControlsIdle] = useState(false);
@@ -1172,6 +1177,7 @@ export default function Lightbox({
                     tags={vehicle ? (slide.tags ?? []).filter((tag) => !splitFacet(tag)) : (slide.tags ?? [])}
                     onChange={vehicle ? (tags) => slide.onTagsChange!([...tags, ...facetTags]) : slide.onTagsChange}
                     existingTags={tagOptions}
+                    {...roster}
                   />
                 )}
                 {slides.length > 1 && (
