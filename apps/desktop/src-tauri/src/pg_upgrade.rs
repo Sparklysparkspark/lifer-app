@@ -362,18 +362,18 @@ pub(crate) fn free_port() -> Result<u16, String> {
 
 /// The two installs, and where their servers listen while upgrading: a private Unix socket
 /// directory (no TCP port at all) on macOS and Linux, localhost on Windows.
-struct Servers {
-    old_bin: PathBuf,
-    new_bin: PathBuf,
-    socket_dir: Option<PathBuf>,
-    old_port: u16,
-    new_port: u16,
-    work: PathBuf,
-    password: String,
+pub(crate) struct Servers {
+    pub(crate) old_bin: PathBuf,
+    pub(crate) new_bin: PathBuf,
+    pub(crate) socket_dir: Option<PathBuf>,
+    pub(crate) old_port: u16,
+    pub(crate) new_port: u16,
+    pub(crate) work: PathBuf,
+    pub(crate) password: String,
 }
 
 impl Servers {
-    fn host(&self) -> String {
+    pub(crate) fn host(&self) -> String {
         match &self.socket_dir {
             Some(dir) => dir.to_string_lossy().into_owned(),
             None => "127.0.0.1".into(),
@@ -390,7 +390,13 @@ impl Servers {
         }
     }
 
-    fn start(&self, bin: &Path, data: &Path, port: u16, log: &str) -> Result<(), String> {
+    pub(crate) fn start(
+        &self,
+        bin: &Path,
+        data: &Path,
+        port: u16,
+        log: &str,
+    ) -> Result<(), String> {
         run(
             command(&bin.join(exe("pg_ctl")))
                 .arg("start")
@@ -411,7 +417,7 @@ impl Servers {
         })
     }
 
-    fn client(&self, program: &str, port: u16) -> Command {
+    pub(crate) fn client(&self, program: &str, port: u16) -> Command {
         let mut cmd = command(&self.new_bin.join(exe(program)));
         cmd.env("PGPASSWORD", &self.password)
             .args(["-h", &self.host()])
@@ -420,7 +426,7 @@ impl Servers {
         cmd
     }
 
-    fn psql(&self, port: u16, db: &str, sql: &str) -> Result<String, String> {
+    pub(crate) fn psql(&self, port: u16, db: &str, sql: &str) -> Result<String, String> {
         run(
             self.client("psql", port)
                 .args(["-d", db, "-X", "-q", "-A", "-t"])
@@ -432,7 +438,7 @@ impl Servers {
 }
 
 /// Stops a server running on `data` (fast shutdown), if one is. True once none is left running.
-fn stop_server(bin: &Path, data: &Path) -> bool {
+pub(crate) fn stop_server(bin: &Path, data: &Path) -> bool {
     if !data.join("postmaster.pid").exists() {
         return true;
     }
@@ -449,7 +455,7 @@ fn stop_server(bin: &Path, data: &Path) -> bool {
 
 // ---- Disk space ------------------------------------------------------------------------------
 
-fn dir_size(dir: &Path) -> u64 {
+pub(crate) fn dir_size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
@@ -465,7 +471,7 @@ fn dir_size(dir: &Path) -> u64 {
 
 /// Free bytes on the volume holding `dir`, or None when it can't be told.
 #[cfg(unix)]
-fn free_bytes(dir: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     let df = if cfg!(target_os = "macos") {
         "/bin/df"
     } else {
@@ -483,7 +489,7 @@ fn free_bytes(dir: &Path) -> Option<u64> {
     Some(kb * 1024)
 }
 #[cfg(windows)]
-fn free_bytes(dir: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     let out = command(Path::new("powershell"))
         .args([
             "-NoProfile",
