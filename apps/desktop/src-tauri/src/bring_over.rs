@@ -772,9 +772,11 @@ fn leftover_sql(rewrite: &Rewrite) -> String {
     )
 }
 
-// Row counts of every table with a user_id or a foreign key to captures_all.
-const COUNTS: &str = "SELECT coalesce(json_object_agg(t, (xpath('/row/n/text()', \
-    query_to_xml(format('SELECT count(*) AS n FROM public.%I', t), false, true, '')))[1]::text::bigint), '{}') FROM ( \
+// Row counts of every table with a user_id or a foreign key to captures_all. A session-only
+// function, as the bundled macOS server has no XML support for query_to_xml.
+const COUNTS: &str = "CREATE FUNCTION pg_temp.bo_count(t text) RETURNS bigint LANGUAGE plpgsql AS $f$ \
+    DECLARE n bigint; BEGIN EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n; RETURN n; END $f$; \
+    SELECT coalesce(json_object_agg(t, pg_temp.bo_count(t)), '{}') FROM ( \
     SELECT c.table_name::text AS t FROM information_schema.columns c \
     JOIN information_schema.tables tb USING (table_schema, table_name) \
     WHERE c.table_schema = 'public' AND tb.table_type = 'BASE TABLE' AND c.column_name = 'user_id' \
@@ -2653,8 +2655,9 @@ mod tests {
     }
 
     // ---- A real cluster: run with LIFER_BRING_OVER_PG set to a PostgreSQL install (bin/) whose
-    // major is any; the job's major check uses the fixture's own.
-    //   LIFER_BRING_OVER_PG=~/.theseus/postgresql/19.0.0 cargo test --lib bring_over -- --ignored
+    // major is any; the job's major check uses the fixture's own. Prefer the app's bundled
+    // server (resources/postgres): it lacks optional features such as XML that others have.
+    //   LIFER_BRING_OVER_PG=<resources>/postgres cargo test --lib bring_over -- --ignored
 
     fn psql_url(job: &Job, url: &str, sql: &str) -> String {
         let out = pg_upgrade::command(&job.install.as_ref().unwrap().join("bin").join(exe("psql")))
