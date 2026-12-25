@@ -51,7 +51,7 @@ async function run(command, waiting) {
           if (text) $("status").textContent = text;
         }, 700)
       : 0;
-  for (const b of buttons) b.disabled = true;
+  for (const b of allButtons()) b.disabled = true;
   $("error").hidden = true;
   $("status").textContent = waiting;
   $("status").hidden = !waiting;
@@ -62,9 +62,70 @@ async function run(command, waiting) {
     $("status").hidden = true;
     $("error").textContent = String(error);
     $("error").hidden = false;
-    for (const b of buttons) b.disabled = false;
+    for (const b of allButtons()) b.disabled = false;
   }
 }
+const allButtons = () => [...buttons, ...document.querySelectorAll("#backup-list button")];
+
+// The copies a bring-over or Move back set aside here, which this app's Settings can't reach now.
+const BACKUP_NAME = /^(\d{4})-(\d{2})-(\d{2}) (.+) before (bring-over|move back)(?: \(\d+\))?$/;
+function backupLabel(b) {
+  if (b.id === "other") return `Your ${me === "Beaver" ? "Lifer" : "Beaver"} library before it came over`;
+  const m = BACKUP_NAME.exec(b.id);
+  if (!m) return b.label;
+  const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, {
+    dateStyle: "long",
+  });
+  return m[5] === "bring-over" ? `${m[4]} before the bring-over, ${day}` : `${m[4]} before moving back, ${day}`;
+}
+function size(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  for (; bytes >= 1000 && i < units.length - 1; i++) bytes /= 1000;
+  return `${bytes.toLocaleString(undefined, { maximumFractionDigits: i === 0 || bytes >= 100 ? 0 : 1 })} ${units[i]}`;
+}
+async function showBackups() {
+  const backups = await invoke("library_backups").catch(() => []);
+  $("backup-list").replaceChildren(
+    ...backups.map((b) => {
+      const li = document.createElement("li");
+      const text = document.createElement("div");
+      text.textContent = backupLabel(b);
+      const small = document.createElement("small");
+      small.textContent = size(b.bytes);
+      text.append(small);
+      const remove = document.createElement("button");
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove ${backupLabel(b)}`);
+      remove.disabled = $("take-over").disabled; // A Move back is running.
+      remove.addEventListener("click", () => removeBackup(b, remove));
+      li.append(text, remove);
+      return li;
+    }),
+  );
+  $("backups").hidden = !backups.length;
+}
+async function removeBackup(b, button) {
+  const name = backupLabel(b);
+  const answer = await invoke("plugin:dialog|message", {
+    title: "Remove this backup?",
+    message: `${name} is deleted for good. Your photos aren't touched.`,
+    kind: "warning",
+    buttons: { OkCancelCustom: ["Remove", "Cancel"] },
+  }).catch(() => "Cancel");
+  // Custom labels come back as the label on some platforms, Ok on others.
+  if (answer !== "Ok" && answer !== "Remove") return;
+  button.disabled = true;
+  $("error").hidden = true;
+  try {
+    await invoke("library_backup_remove", { id: b.id });
+  } catch (error) {
+    $("error").textContent = String(error);
+    $("error").hidden = false;
+  }
+  await showBackups();
+}
+if (moved) void showBackups();
 $("open").addEventListener("click", () =>
   gone ? run("handover_use_old_copy", "Opening your library…") : run("family_open_other", ""),
 );
