@@ -199,7 +199,10 @@ export async function runMerge(
     }
     await inTx(async () => {
       await recordKeptBoth(client, mergeId);
-      state.finishedAt ??= new Date().toISOString();
+      // The database's clock, since undo compares it with rows' updated_at, after every merge write.
+      state.finishedAt ??= (
+        await client.query<{ at: string }>(`SELECT to_json(clock_timestamp()) #>> '{}' AS at`)
+      ).rows[0].at;
     });
   } finally {
     client.release();
