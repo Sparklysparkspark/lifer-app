@@ -1,5 +1,7 @@
 // Photo shape shared by the owner album view (AlbumDetailPage.tsx) and the public share viewer.
 // Optional fields are only present on the owner view or when a share opts into metadata.
+import type { Mode } from "./modes.js";
+
 export interface AlbumPhoto {
   photoId: string;
   captureId: string;
@@ -24,6 +26,8 @@ export interface AlbumPhoto {
   shutter?: string | null;
   iso?: number | null;
   // Owner view only.
+  /** The photo's mode, for the mode marker in the All view. */
+  domain?: Mode;
   kind?: "image" | "video" | "audio";
   durationSeconds?: number | string | null;
   // Owner view only: lets the per-photo menu offer Download original/RAW, as elsewhere.

@@ -10,6 +10,7 @@ import { itemShotData } from "../gallery/galleryHelpers";
 import type { useSelectMode } from "../../hooks/useSelectMode";
 import { MenuItem } from "../../components/Menu";
 import { usePhotoName } from "../../lib/speciesName";
+import { useModeMarkers } from "../../hooks/useModeMarkers";
 import { usePhotoEdits, type PhotoEditPatch } from "../../hooks/usePhotoEdits";
 
 const albumPhotoId = (p: AlbumPhoto) => p.captureId;
@@ -64,6 +65,7 @@ export default function AlbumPhotoGrid({
 }) {
   const { t } = useTranslation();
   const speciesName = usePhotoName();
+  const markers = useModeMarkers();
   const closeMenu = () => menu.setOpenKey(null);
   const [addingCaptureId, setAddingCaptureId] = useState<string | null>(null);
   const edits = usePhotoEdits({ reload: onReload, update: onUpdateItem });
@@ -73,7 +75,7 @@ export default function AlbumPhotoGrid({
       <PhotoGrid
         items={items}
         idFor={albumPhotoId}
-        tileFor={(item) => ({ ...item, alt: speciesName(item) })}
+        tileFor={(item) => ({ ...item, alt: speciesName(item), modeMark: markers ? item.domain : undefined })}
         columnWidth={thumbSizePx}
         select={select}
         menu={menu}
