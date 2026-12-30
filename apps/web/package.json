@@ -21,7 +21,7 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "i18next": "^27.2.13",
     "i18next-icu": "^2.7.1",
-    "intl-messageformat": "^12.2.1",
+    "intl-messageformat": "^13.0.0",
     "lean-qr": "2.7",
     "maplibre-gl": "^6.21.0",
     "pmtiles": "^4.5.0",
