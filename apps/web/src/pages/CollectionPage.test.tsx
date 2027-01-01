@@ -19,6 +19,13 @@ vi.mock("../api/client", async (importOriginal) => ({
   },
 }));
 
+// What a species' Import dialog was opened with, instead of the real review.
+vi.mock("../components/PhotoImportRows", () => ({
+  default: (p: { presetSpecies?: { scientific_name: string }; drop?: { files: File[] } }) => (
+    <p>{`${p.presetSpecies?.scientific_name}: ${p.drop?.files.map((f) => f.name).join(", ")}`}</p>
+  ),
+}));
+
 // jsdom has neither; the card text sizing and the grid's lazy reveal only need them to exist.
 class NoopObserver {
   observe() {}
@@ -161,6 +168,29 @@ describe("CollectionPage", () => {
     renderAt("/collection");
     expect(await screen.findByText("Welcome to Lifer")).toBeTruthy();
     expect(screen.getByTestId("location-path").textContent).toBe("/collection");
+  });
+
+  itWildlife("opens a card's Import dialog with the files dropped on it, and ignores other drags", async () => {
+    renderAt("/collection?region=r1");
+    const card = (await screen.findByText("Ridge Jay")).closest("a")!;
+    fireEvent.dragEnter(card, { dataTransfer: { types: ["text/plain"] } });
+    fireEvent.drop(card, { dataTransfer: { types: ["text/plain"], files: [], items: [] } });
+    expect(screen.queryByText("Add to Ridge Jay")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const files = ["DSC_0001.jpg", "DSC_0002.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
+    fireEvent.dragEnter(card, { dataTransfer: { types: ["Files"] } });
+    expect(screen.getByText("Add to Ridge Jay")).toBeTruthy();
+    fireEvent.drop(card, {
+      dataTransfer: {
+        types: ["Files"],
+        files,
+        items: files.map(() => ({ kind: "file", webkitGetAsEntry: () => ({ isDirectory: false }) })),
+      },
+    });
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Ridge Jay sci: DSC_0001.jpg, DSC_0002.jpg")).toBeTruthy();
+    expect(screen.queryByText("Add to Ridge Jay")).toBeNull();
   });
 
   it("brings the last region back when the Collection link is clicked on this page", async () => {

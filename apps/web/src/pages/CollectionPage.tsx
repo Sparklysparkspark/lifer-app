@@ -3,6 +3,8 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router-dom";
 import GroupedSpeciesGrid from "../components/GroupedSpeciesGrid";
 import type { SpeciesChange } from "../components/SpeciesCard";
+import SpeciesAddPhotosDialog, { type SpeciesDrop } from "../components/SpeciesAddPhotosDialog";
+import type { CollectionItem } from "@lifer/shared";
 import { useMapAvailable } from "../hooks/useMapAvailable";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { useSettings } from "../hooks/useSettings";
@@ -203,6 +205,9 @@ export default function CollectionPage() {
     reloadTaxaPresent();
     reloadSeaZones();
   }, [load, reloadTaxaPresent, reloadSeaZones]);
+  // Files dropped on a card open its species' Import dialog with them added.
+  const [dropped, setDropped] = useState<{ item: CollectionItem; drop: SpeciesDrop } | null>(null);
+  const handleDropFiles = useCallback((item: CollectionItem, drop: SpeciesDrop) => setDropped({ item, drop }), []);
   const selectedSeaZones = useMemo(
     () => (seaZonesRelevant ? nearbySeaZones.zones.filter((z) => seaZoneIds.includes(z.id)) : []),
     [seaZonesRelevant, nearbySeaZones.zones, seaZoneIds],
@@ -580,11 +585,29 @@ export default function CollectionPage() {
                 groupBands={prefs.showGroupProgress}
                 onWidthChange={setGridWidth}
                 selection={gridSelection}
+                onDropFiles={wildlife ? handleDropFiles : undefined}
               />
             </div>
           </div>
         )}
       </main>
+      {dropped && (
+        <SpeciesAddPhotosDialog
+          // A drop on another card starts that species' own dialog.
+          key={dropped.item.speciesId}
+          open
+          onClose={() => setDropped(null)}
+          species={{
+            id: dropped.item.speciesId,
+            scientific_name: dropped.item.scientificName,
+            common_name: dropped.item.commonName,
+            kind: dropped.item.kind,
+          }}
+          regionId={regionId}
+          drop={dropped.drop}
+          onImported={load}
+        />
+      )}
     </div>
   );
 }

@@ -388,8 +388,11 @@ export default function PhotoImportRows({
   volumeId,
   actionsTarget,
   scope,
+  drop,
 }: {
   tripId?: string;
+  /** Files and folders dropped outside the rows (a species card): added once per new object. */
+  drop?: { files: File[]; folders: string[] };
   /** Which folder imports and pick grid this follows; its trip or album when unset. */
   scope?: string;
   /** A dialog's footer: the Import button goes there instead of above the rows. */
@@ -834,6 +837,16 @@ export default function PhotoImportRows({
           .catch(ignore("Couldn't remember the folders"));
     })();
   }
+
+  // The ref keeps a drop from being added twice when effects rerun.
+  const appliedDrop = useRef<typeof drop>(undefined);
+  useEffect(() => {
+    if (!drop || appliedDrop.current === drop) return;
+    appliedDrop.current = drop;
+    if (drop.files.length > 0) addFiles(drop.files);
+    if (desktop && drop.folders.length > 0) importFolders(drop.folders);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new drop adds anything
+  }, [drop]);
 
   const allJobs = useImportJobs();
   const pageJobs = useMemo(

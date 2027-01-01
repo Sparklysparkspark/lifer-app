@@ -30,6 +30,8 @@ import { namePartClass, useSpeciesName, useSpeciesNameParts } from "../lib/speci
 import SpeciesNameText from "./SpeciesNameText";
 import { SeenIcon, TargetIcon } from "./MarkIcon";
 import TierLabel from "./TierLabel";
+import { SpeciesDropLabel, type SpeciesDrop } from "./SpeciesAddPhotosDialog";
+import { useFolderDrop, useFolderDropToast } from "../hooks/useFolderDrop";
 
 // What a card action did, so the parent can patch its list instead of reloading: a field patch,
 // the species leaving this view, or "reload" after a failed optimistic change.
@@ -74,6 +76,7 @@ function SpeciesCard({
   selectMode = false,
   selected = false,
   onToggleSelect,
+  onDropFiles,
 }: {
   item: CollectionItem;
   regionId?: string;
@@ -106,6 +109,9 @@ function SpeciesCard({
   selected?: boolean;
   /** Must be stable (the card is memoized). */
   onToggleSelect?: (speciesId: string, shiftKey: boolean) => void;
+  /** Files or folders dropped on the card, to import as this species. Unset: not a drop target.
+   *  Must be stable (the card is memoized). */
+  onDropFiles?: (item: CollectionItem, drop: SpeciesDrop) => void;
 }) {
   const { t } = useTranslation();
   const isSeen = item.state === "seen";
@@ -214,6 +220,13 @@ function SpeciesCard({
   const loop = useCoverLoop(coverVideo?.clipKey ?? null, speciesName(item));
   const { primary: primaryName, secondary: secondaryName } = useSpeciesNameParts()(item);
   const displayName = primaryName.text;
+  const dropHintToast = useFolderDropToast(t("species.detail.upload"));
+  const fileDrop = useFolderDrop(
+    (files) => onDropFiles?.(item, { files, folders: [] }),
+    (folders) => onDropFiles?.(item, { files: [], folders }),
+    dropHintToast,
+  );
+  const dropTarget = fileDrop.dragging && !!onDropFiles;
   // Wraps and shrinks rather than truncating: an ellipsis can cut off the epithet that tells
   // look-alike species apart. Starts at text-footnote.
   // Two pills on a region's checklist: the rarity here, then worldwide, even when they match.
@@ -603,7 +616,7 @@ function SpeciesCard({
         }
         textClassName={isUncollected ? "text-uncollected" : ""}
         compact={compact}
-        selected={selectMode && selected}
+        selected={(selectMode && selected) || dropTarget}
         markLabel={selectMode ? t("speciesCard.select", { name: displayName }) : undefined}
         actions={
           // Selecting hides the ⋯; a right-click still opens an unselected card's menu.
@@ -702,7 +715,15 @@ function SpeciesCard({
             </Menu>
           )
         }
-        mediaOverlay={loop?.overlay}
+        mediaOverlay={
+          dropTarget ? (
+            <div className="flex h-full items-end justify-center p-2">
+              <SpeciesDropLabel name={displayName} />
+            </div>
+          ) : (
+            loop?.overlay
+          )
+        }
         renderBody={({ className, children }) => (
           <Link
             {...loop?.hostProps}
@@ -722,6 +743,7 @@ function SpeciesCard({
             // WebKit treats a drag on a link as "drag the link out", which swallows text selection.
             draggable={false}
             onDragStart={(e) => e.preventDefault()}
+            {...(onDropFiles && fileDrop.dropProps)}
             className={className}
           >
             {children}

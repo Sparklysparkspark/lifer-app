@@ -1830,6 +1830,7 @@
     }
   },
   "speciesCard": {
+    "dropToAdd": "Label on a species card (or the species page) while photo files are dragged over it: dropping them opens the Import dialog for that species. {name} is the species name.",
     "tierHere": "Small pill under a species card's names on a region's species list: how rare it is in that region. {tier} is the rarity name, like Rare or Unrated, giving Rare here. Shown beside the worldwide pill, so keep both short.",
     "tierWorldwide": "Small pill under a species card's names, beside the regional one: how rare the species is worldwide. {tier} is the rarity name, like Common or Unrated, giving Common worldwide. Also the tooltip of the plain pill when no region is picked.",
     "tierIn": "Tooltip on the regional rarity pill, naming the region. {tier} is the rarity name, {place} the region's name, giving Legendary in Canada.",

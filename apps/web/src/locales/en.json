@@ -4799,6 +4799,7 @@
   },
   "speciesCard": {
     "select": "Select {name}",
+    "dropToAdd": "Add to {name}",
     "tierWorldwide": "{tier} worldwide",
     "tierHere": "{tier} here",
     "tierIn": "{tier} in {place}",

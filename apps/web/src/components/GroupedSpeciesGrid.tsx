@@ -210,6 +210,7 @@ export default function GroupedSpeciesGrid({
   backLabel,
   tripId,
   searchRanks,
+  onDropFiles,
 }: {
   items: CollectionItem[];
   /** While searching, each species' match score (searchRanks); better matches lead within each group. */
@@ -241,6 +242,8 @@ export default function GroupedSpeciesGrid({
   /** Passed to every card: the species page's back link, and the trip it was opened from. */
   backLabel?: string;
   tripId?: string;
+  /** Passed to every card: files dropped on it, to import as that species. */
+  onDropFiles?: React.ComponentProps<typeof SpeciesCard>["onDropFiles"];
 }) {
   const speciesName = useSpeciesName();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -557,6 +560,7 @@ export default function GroupedSpeciesGrid({
     cardImageSide,
     backLabel,
     tripId,
+    onDropFiles,
   };
 
   const renderBlock = (block: GridBlock): ReactNode => {

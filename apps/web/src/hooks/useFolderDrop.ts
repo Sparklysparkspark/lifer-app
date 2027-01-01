@@ -1,4 +1,6 @@
 import { useState, type DragEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { useToast } from "./useToast";
 import { tauriInvoke } from "../lib/tauri";
 
 /** Why a dropped folder couldn't be taken: a browser never says where it is, and only the desktop
@@ -6,8 +8,12 @@ import { tauriInvoke } from "../lib/tauri";
 export type FolderDropHint = "browser" | "desktop" | null;
 
 /** A drop target. Dropped files go to `onFiles`, dropped folders by their path to `onFolders`; a
- *  folder whose path can't be known (or with no `onFolders`) sets `hint` instead. */
-export function useFolderDrop(onFiles: ((files: File[]) => void) | null, onFolders?: (paths: string[]) => void) {
+ *  folder whose path can't be known (or with no `onFolders`) sets `hint` instead, also told to `onHint`. */
+export function useFolderDrop(
+  onFiles: ((files: File[]) => void) | null,
+  onFolders?: (paths: string[]) => void,
+  onHint?: (hint: "browser" | "desktop") => void,
+) {
   const [dragging, setDragging] = useState(false);
   const [hint, setHint] = useState<FolderDropHint>(null);
   const over = (e: DragEvent) => {
@@ -37,9 +43,19 @@ export function useFolderDrop(onFiles: ((files: File[]) => void) | null, onFolde
         .catch(() => null)
         .then((paths) => {
           if (paths?.length) onFolders?.(paths);
-          setHint(paths?.length ? null : invoke ? "desktop" : "browser");
+          const next = paths?.length ? null : invoke ? "desktop" : "browser";
+          setHint(next);
+          if (next) onHint?.(next);
         });
     },
   };
   return { dragging, hint, dropProps };
+}
+
+/** Toasts why a dropped folder couldn't be taken, for a drop target with no room to say it. */
+export function useFolderDropToast(button: string) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return (hint: "browser" | "desktop") =>
+    toast.info(t(hint === "browser" ? "folderDrop.browser" : "folderDrop.desktop", { button }));
 }

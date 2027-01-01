@@ -6,10 +6,8 @@ import { useTranslation } from "react-i18next";
 import { api, apiPath } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
 import { formatBytes, formatWallClock } from "../lib/format";
-import PhotoImportRows from "../components/PhotoImportRows";
-import RawUpload from "../components/RawUpload";
-import { VolumeDestinationPicker } from "../components/VolumeDestinationPicker";
-import { useVolumeDestination } from "../hooks/useVolumeDestination";
+import SpeciesAddPhotosDialog, { SpeciesDropLabel, type SpeciesDrop } from "../components/SpeciesAddPhotosDialog";
+import { useFolderDrop, useFolderDropToast } from "../hooks/useFolderDrop";
 import CardCropEditor from "../components/CardCropEditor";
 import Menu, { MenuItem, MenuPanel, MenuSection } from "../components/Menu";
 import Button from "../components/Button";
@@ -17,7 +15,6 @@ import { useLightbox } from "../components/Lightbox";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import { useGoBack } from "../hooks/useGoBack";
-import Modal from "../components/Modal";
 import { LoadingScreen } from "../components/LoadingScreen";
 import { useDropdownMenu } from "../hooks/useDropdownMenu";
 import { useConfirm } from "../hooks/useConfirm";
@@ -58,13 +55,22 @@ export default function SpeciesDetailPage() {
   useReadyMarker(!!detail);
   const [croppingCover, setCroppingCover] = useState(false);
   const [showUploadDialog, setShowUploadDialog] = useState(false);
-  // The upload dialog's footer, where its Import button goes.
-  const [importActions, setImportActions] = useState<HTMLSpanElement | null>(null);
+  // Files dropped on the page open the Import dialog with them added.
+  const [drop, setDrop] = useState<SpeciesDrop>();
+  const addDropped = (files: File[], folders: string[]) => {
+    setDrop({ files, folders });
+    setShowUploadDialog(true);
+  };
+  const dropHintToast = useFolderDropToast(t("species.detail.upload"));
+  const pageDrop = useFolderDrop(
+    (files) => addDropped(files, []),
+    (folders) => addDropped([], folders),
+    dropHintToast,
+  );
   const [removingOtherTaxa, setRemovingOtherTaxa] = useState(false);
   const [customDialog, setCustomDialog] = useState<CustomEntryDialog>(null);
   // Any species, hand-imported or not, can be put on more regions' checklists.
   const [addingToChecklist, setAddingToChecklist] = useState(false);
-  const volumeDestination = useVolumeDestination(id ?? "");
   const rawViewer = useLightbox();
   // The hero's own photo opens in the grid's viewer, with the grid's controls.
   const [openPhoto, setOpenPhoto] = useState<{ captureId: string } | null>(null);
@@ -204,7 +210,8 @@ export default function SpeciesDetailPage() {
   }
 
   return (
-    <div className="flex-1 bg-canvas">
+    // Closed only: the dialog's own drop area would otherwise also bubble here through its portal.
+    <div className="flex-1 bg-canvas" {...(showUploadDialog ? {} : pageDrop.dropProps)}>
       {/* Sticky: the page is long enough that the back link would scroll away. */}
       {/* The species' actions sit in the bar with the back link, at its trailing edge, as a Mac
           app's toolbar holds a page's actions: the common ones as toggles, the rare ones in More. */}
@@ -384,37 +391,23 @@ export default function SpeciesDetailPage() {
         {rawViewer.node}
       </main>
 
-      <Modal
+      <SpeciesAddPhotosDialog
         open={showUploadDialog}
-        onClose={() => setShowUploadDialog(false)}
-        title={t("species.detail.upload")}
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setShowUploadDialog(false)}>
-              {t("common.cancel")}
-            </Button>
-            <span ref={setImportActions} className="contents" />
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <VolumeDestinationPicker {...volumeDestination} />
-          {/* The review keeps this species as each photo's pick and offers a disagreeing match. */}
-          <PhotoImportRows
-            presetSpecies={species}
-            actionsTarget={importActions}
-            volumeId={volumeDestination.volumeId || undefined}
-            suggestedRegionId={regionId}
-            onImported={load}
-            // Uploads carry on in the background, so the dialog closes once every photo is going.
-            onImportStarted={(everyRowIncluded) => everyRowIncluded && setShowUploadDialog(false)}
-          />
-          <div className="border-t border-line pt-4">
-            <RawUpload speciesId={species.id} volumeId={volumeDestination.volumeId} onFiled={loadUnmatchedRaws} />
-          </div>
+        onClose={() => {
+          setShowUploadDialog(false);
+          setDrop(undefined);
+        }}
+        species={species}
+        regionId={regionId}
+        drop={drop}
+        onImported={load}
+        onRawFiled={loadUnmatchedRaws}
+      />
+      {pageDrop.dragging && (
+        <div className="pointer-events-none fixed inset-x-4 bottom-6 z-40 flex justify-center">
+          <SpeciesDropLabel name={speciesName(species)} className="px-3 py-1.5 text-callout" />
         </div>
-      </Modal>
+      )}
 
       {croppingCover && userSpecies?.cover_photo_id && (
         <CardCropEditor
