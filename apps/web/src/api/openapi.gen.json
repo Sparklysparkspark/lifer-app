@@ -21438,8 +21438,25 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["liferLibrary"],
-                  "properties": { "liferLibrary": { "type": "boolean" } }
+                  "required": ["liferLibrary", "species"],
+                  "properties": {
+                    "liferLibrary": { "type": "boolean" },
+                    "species": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["id", "scientific_name", "common_name"],
+                          "properties": {
+                            "id": { "type": "string" },
+                            "scientific_name": { "type": "string" },
+                            "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                          },
+                          "description": "The one species the folder's name names, if it names exactly one"
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -22150,6 +22167,15 @@
                     "description": "Several folders imported as one run, one after another with the same options. A folder inside another one listed is read once; one that's gone when its turn comes is skipped"
                   },
                   "organize": { "type": "boolean" },
+                  "speciesId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "One folder of one species: every photo in it is filed as this species"
+                  },
+                  "copy": {
+                    "type": "boolean",
+                    "description": "With speciesId: a copy is filed in the library by species, the folder left as it is"
+                  },
                   "cullMarks": {
                     "enum": ["skip", "hide", "ignore"],
                     "description": "Photos a culling app rejected: skip leaves them out (the default for a folder path), hide recovers them hidden (the default when rescanning the library), ignore recovers them as usual"

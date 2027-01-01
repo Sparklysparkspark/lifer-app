@@ -9,7 +9,8 @@ import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { requireAuth } from "../auth/session.js";
 import { allowedRootFor, assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
-import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
+import { Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
+import { matchSpeciesFromFilename } from "../species/matchByFilename.js";
 import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
@@ -27,7 +28,12 @@ import {
 } from "./reimport.js";
 import { resolveChosenVolumeDestination } from "../storageVolumes/resolve.js";
 import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
-import { checkLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
+import {
+  LibraryFolderUnavailableError,
+  checkLibraryFolder,
+  knownLibraryProblem,
+  libraryUnplugged,
+} from "@lifer/core/lib/libraryFolder.js";
 import {
   isLiferLibrary,
   libraryRecord,
@@ -211,6 +217,8 @@ export interface AppImport {
    *  Lifer holds elsewhere (kept in `inBoth`). Slow work, such as hashing, belongs here. */
   narrow?: (files: string[]) => Promise<{ keep: string[]; inBoth: { path: string; captureId: string }[] }>;
   inBoth?: { path: string; captureId: string }[];
+  /** Every photo is filed as this species, with no matching (a folder of one species). */
+  speciesId?: string | null;
 }
 /** A folder-relative path as the app and the scan both spell it. */
 export const relativeKey = (p: string) => p.replace(/\\/g, "/").replace(/^(\.?\/)+/, "");
@@ -414,7 +422,7 @@ async function runReimportJob(
           organize,
           foreign,
           { option: cullOption, raws },
-          null,
+          app?.speciesId ?? null,
           read,
           app?.domains?.byPath.has(relativeKey(relativePath))
             ? app.domains.byPath.get(relativeKey(relativePath))!
@@ -954,7 +962,7 @@ export function startFolderImport(
   folder: string,
   copy: boolean,
   keyId: string | null,
-  options: Pick<AppImport, "domain" | "domains" | "tagging" | "narrow"> = { domain: null, tagging: null },
+  options: Pick<AppImport, "domain" | "domains" | "tagging" | "narrow" | "speciesId"> = { domain: null, tagging: null },
   /** In place only: just these files (and their same-stem pairs) under `folder`, not the whole folder. */
   only: string[] | null = null,
 ): AppImport | null {
@@ -1087,13 +1095,33 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       preValidation: requireAuth,
       schema: {
         querystring: Type.Object({ path: Type.String({ minLength: 1 }) }),
-        response: replies(Type.Object({ liferLibrary: Type.Boolean() })),
+        response: replies(
+          Type.Object({
+            liferLibrary: Type.Boolean(),
+            species: Nullable(
+              Type.Object(
+                { id: Type.String(), scientific_name: Type.String(), common_name: Nullable(Type.String()) },
+                { description: "The one species the folder's name names, if it names exactly one" },
+              ),
+            ),
+          }),
+        ),
       },
     },
     async (request, reply) => {
       if (!path.isAbsolute(request.query.path))
         return reply.code(400).send({ error: "path must be an absolute folder path" });
-      return { liferLibrary: isLiferLibrary(assertAllowedPath(request.query.path)) };
+      const folder = assertAllowedPath(request.query.path);
+      const named = await matchSpeciesFromFilename(pool, path.basename(folder));
+      const species = named.length === 1 ? named[0] : null;
+      return {
+        liferLibrary: isLiferLibrary(folder),
+        species: species && {
+          id: species.id,
+          scientific_name: species.scientific_name,
+          common_name: species.common_name,
+        },
+      };
     },
   );
 
@@ -1179,6 +1207,14 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
               }),
             ),
             organize: Type.Optional(Type.Boolean()),
+            speciesId: Type.Optional(
+              Uuid({ description: "One folder of one species: every photo in it is filed as this species" }),
+            ),
+            copy: Type.Optional(
+              Type.Boolean({
+                description: "With speciesId: a copy is filed in the library by species, the folder left as it is",
+              }),
+            ),
             cullMarks: Type.Optional(
               Type.Enum([...CULL_MARKS_OPTIONS], {
                 description:
@@ -1196,6 +1232,22 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       if (setAsideImporting())
         return reply.code(409).send({ error: "Wait for the photos picked in Review to finish importing" });
       const userId = request.user!.id;
+      const { speciesId, copy } = request.body;
+      if (speciesId) {
+        if (
+          request.body.organize ||
+          request.body.volumeId ||
+          (request.body.paths?.length ?? (request.body.path ? 1 : 0)) !== 1
+        )
+          return reply.code(400).send({ error: "Pick one folder" });
+        if (!(await userModes(userId)).includes("wildlife"))
+          return reply.code(400).send({ error: "Turn on Wildlife first" });
+        if (!(await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId])).rowCount)
+          return reply.code(400).send({ error: "That species wasn't found" });
+        // A copy is filed as it's read: an unplugged library's wait on this computer.
+        const missing = copy && knownLibraryProblem(await checkLibraryFolder());
+        if (missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
+      } else if (copy) return reply.code(400).send({ error: "copy needs speciesId" });
 
       // volumeId walks that drive's "Lifer Originals" folder (as a store-mode upload would use) and
       // repairs known files whose ref or volume drifted.
@@ -1234,6 +1286,15 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         if (!resolved) return reply.code(400).send({ error: "That drive isn't connected right now" });
         walkDirs = [resolved.baseDir];
         volumeContext = resolved;
+      }
+
+      if (speciesId) {
+        if (!startFolderImport(userId, walkDirs[0], Boolean(copy), null, { domain: null, tagging: null, speciesId })) {
+          await unchooseFolders(userId, chosen);
+          return reply.code(409).send({ error: "A reimport is already running" });
+        }
+        await listing;
+        return { started: true };
       }
 
       const organize = Boolean(request.body.organize);

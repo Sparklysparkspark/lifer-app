@@ -20860,6 +20860,11 @@ export interface paths {
           content: {
             "application/json": {
               liferLibrary: boolean;
+              species: {
+                id: string;
+                scientific_name: string;
+                common_name: string | null;
+              } | null;
             };
           };
         };
@@ -21671,6 +21676,13 @@ export interface paths {
             /** @description Several folders imported as one run, one after another with the same options. A folder inside another one listed is read once; one that's gone when its turn comes is skipped */
             paths?: string[];
             organize?: boolean;
+            /**
+             * Format: uuid
+             * @description One folder of one species: every photo in it is filed as this species
+             */
+            speciesId?: string;
+            /** @description With speciesId: a copy is filed in the library by species, the folder left as it is */
+            copy?: boolean;
             /**
              * @description Photos a culling app rejected: skip leaves them out (the default for a folder path), hide recovers them hidden (the default when rescanning the library), ignore recovers them as usual
              * @enum {unknown}
