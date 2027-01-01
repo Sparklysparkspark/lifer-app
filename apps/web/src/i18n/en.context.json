@@ -1768,6 +1768,25 @@
       "addTo": "Button. {name} is the picked region or ocean area.",
       "noChecklist": "{region} is a region name (like a continent) that has no species checklist of its own."
     },
+    "strays": {
+      "check": "Species page More menu item: looks through this species' photos for ones that are probably a different species (a stray photo filed in the wrong folder).",
+      "checking": "Progress label while Lifer checks this species' photos for strays.",
+      "title": "Heading of the panel on a species page that lists the photos the check flagged as probably another species.",
+      "none": "Result when the check found nothing. {count} is how many photos were checked.",
+      "found": "Result summary: how many of this species' photos look like a different species.",
+      "skipped": "Under the result: photos the check couldn't judge (no match data yet, or no animal found in them).",
+      "wholeSet": "One line at the top of the results when most photos disagree: the whole set is probably filed under the wrong species. {species} is the species they look like.",
+      "changeAll": "Button beside that line: moves every flagged photo that looks like {species} to it. Undoable.",
+      "looksLike": "Under a flagged photo's thumbnail: the species it probably is.",
+      "match": "How sure the match is, as a percent, beside Looks like.",
+      "change": "Button on a flagged photo, beside Looks like: moves it to that species. Undoable. Its full name for screen readers is Change to.",
+      "changeTo": "Screen-reader name of the Change button on a flagged photo: moves it to {species}, the species it looks like.",
+      "keep": "Button on a flagged photo: it really is this species; leave it and don't flag it again.",
+      "kept": "Toast after Keep, with Undo. {species} is the page's species the photo stays under.",
+      "keepFailed": "Error toast when Keep couldn't be saved.",
+      "showMore": "Button under a long list of flagged photos: show the next batch.",
+      "done": "Button that closes the results panel."
+    },
     "detail": {
       "firstObserved": "Under the species name. {date} is the date of the user's first photo of it.",
       "seen": "Toggle button on a species page: the user has seen this species but not photographed it.",

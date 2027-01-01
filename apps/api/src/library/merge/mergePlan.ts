@@ -101,6 +101,7 @@ export const COPIED: Record<string, CopiedTable> = {
   set_aside_import_batch_files: {},
   similar_dismissals: {},
   place_suggestion_dismissals: {},
+  stray_dismissals: {},
   smart_tag_hidden_terms: {},
   cover_clip_renders: {},
   ebird_checklists: {},

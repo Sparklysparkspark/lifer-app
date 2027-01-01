@@ -498,15 +498,19 @@ export async function rankSpeciesBatch(
   limit = 5,
   space: VectorSpace = CLIP_SPACE,
   excludeSpeciesId: string | null = null,
-  opts: { openOnly?: boolean; pinSpeciesId?: string } = {},
+  // withoutYourPhotosOf: that species is matched on catalog vectors only, so a set filed under it
+  // can't vouch for itself (the stray check).
+  opts: { openOnly?: boolean; pinSpeciesId?: string; withoutYourPhotosOf?: string } = {},
 ): Promise<SpeciesSuggestion[][]> {
   if (items.every((i) => i.embeddings.length === 0)) return items.map(() => []);
   noteSuggestionUse();
   const openOnly = opts.openOnly ?? false;
-  const [entries, yours] = await Promise.all([
+  const [entries, allYours] = await Promise.all([
     candidateEntries(pool, userId, regionId, space, openOnly),
     yourVectorsBySpecies(pool, userId, space),
   ]);
+  const skip = opts.withoutYourPhotosOf;
+  const yours = skip && allYours.has(skip) ? new Map([...allYours].filter(([id]) => id !== skip)) : allYours;
   const kept = !openOnly && entries.some((e) => e.kept === "captive");
   return Promise.all(
     items.map(async ({ embeddings, takenAt, scene }) => {

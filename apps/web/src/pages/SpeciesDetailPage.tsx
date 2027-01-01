@@ -25,6 +25,7 @@ import SpeciesHero from "./species/SpeciesHero";
 import SpeciesPhotoGrid from "./species/SpeciesPhotoGrid";
 import { SpeciesOverview } from "./species/SpeciesFacts";
 import ChecklistAdditions from "./species/ChecklistAdditions";
+import StraysPanel from "./species/StraysPanel";
 import { namePartClass, useSpeciesName, useSpeciesNameParts } from "../lib/speciesName";
 import SpeciesNameText from "../components/SpeciesNameText";
 import { storedLastRegionId } from "./collection/useCollectionData";
@@ -71,6 +72,8 @@ export default function SpeciesDetailPage() {
   const [customDialog, setCustomDialog] = useState<CustomEntryDialog>(null);
   // Any species, hand-imported or not, can be put on more regions' checklists.
   const [addingToChecklist, setAddingToChecklist] = useState(false);
+  // Bumped by More > Check for strays; the panel starts a run on each new value.
+  const [strayCheck, setStrayCheck] = useState(0);
   const rawViewer = useLightbox();
   // The hero's own photo opens in the grid's viewer, with the grid's controls.
   const [openPhoto, setOpenPhoto] = useState<{ captureId: string } | null>(null);
@@ -258,6 +261,11 @@ export default function SpeciesDetailPage() {
                     </MenuItem>
                   </MenuSection>
                 )}
+                {detail.captures.length > 0 && (
+                  <MenuSection>
+                    <MenuItem onSelect={() => setStrayCheck((n) => n + 1)}>{t("species.strays.check")}</MenuItem>
+                  </MenuSection>
+                )}
                 <MenuSection>
                   {userSpecies?.cover_photo_id && (
                     <MenuItem onSelect={() => setCroppingCover(true)}>{t("species.detail.adjustCardPreview")}</MenuItem>
@@ -331,6 +339,7 @@ export default function SpeciesDetailPage() {
           adding={addingToChecklist}
           onDoneAdding={() => setAddingToChecklist(false)}
         />
+        <StraysPanel key={species.id} species={species} startRequest={strayCheck} reload={load} />
 
         <SpeciesHero detail={detail} onOpenPhoto={(captureId) => setOpenPhoto({ captureId })} />
 

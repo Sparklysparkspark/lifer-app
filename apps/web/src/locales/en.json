@@ -4522,6 +4522,25 @@
       "add": "Add",
       "noChecklist": "{region} has no checklist of its own. Pick a country or a region inside one."
     },
+    "strays": {
+      "check": "Check for strays",
+      "checking": "Checking for strays",
+      "title": "Possible strays",
+      "none": "No strays among {count, plural, one {# photo} other {# photos}}",
+      "found": "{count, plural, one {# photo looks} other {# photos look}} like another species",
+      "skipped": "{count, plural, one {# photo} other {# photos}} couldn't be checked",
+      "wholeSet": "Most of these photos look like {species}",
+      "changeAll": "Change all to {species}",
+      "looksLike": "Looks like {species}",
+      "match": "{percent, number}% match",
+      "change": "Change",
+      "changeTo": "Change to {species}",
+      "keep": "Keep",
+      "kept": "Kept as {species}",
+      "keepFailed": "Couldn't keep this photo",
+      "showMore": "Show more",
+      "done": "Done"
+    },
     "detail": {
       "firstObserved": "First observed {date}",
       "loadFailed": "Couldn't load this species.",
