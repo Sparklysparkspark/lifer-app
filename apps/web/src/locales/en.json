@@ -1729,6 +1729,27 @@
       "label": "Matching species",
       "progress": "Matching species: {matched} of {total}",
       "paused": "Matching paused at {matched} of {total}"
+    },
+    "speciesFolder": {
+      "title": "Folder of one species",
+      "description": "Every photo in it is filed as one species.",
+      "folder": {
+        "label": "Folder",
+        "choose": "Choose folder"
+      },
+      "species": {
+        "label": "Species",
+        "placeholder": "Search species, e.g. Barn Owl",
+        "guessed": "From the folder's name",
+        "change": "Change"
+      },
+      "files": {
+        "label": "Photos",
+        "inPlace": "Leave photos where they are",
+        "copy": "Copy into my library"
+      },
+      "start": "Import folder",
+      "open": "Open {species}"
     }
   },
   "inaturalist": {

@@ -684,6 +684,27 @@
       "label": "Accessible name of the Activity tray item for the Import page matching photos to species.",
       "progress": "Activity tray line while the Import page matches photos, e.g. \"Matching species: 12 of 140\".",
       "paused": "The same line after Pause matching, e.g. \"Matching paused at 12 of 140\"."
+    },
+    "speciesFolder": {
+      "title": "Import page section heading: import a folder the user sorted by species before using the app, every photo in it filed as one species they pick.",
+      "description": "Under the Folder label in the Folder of one species section: what the import does.",
+      "folder": {
+        "label": "Row label for the folder to import, in the Folder of one species section.",
+        "choose": "Button opening the folder picker for the folder to import."
+      },
+      "species": {
+        "label": "Row label for the species every photo in the folder is filed as.",
+        "placeholder": "Placeholder of the species search field; the example is a real species common name.",
+        "guessed": "Under the Species label when the species was guessed from the folder's name; the user can change it.",
+        "change": "Button to pick a different species than the one shown."
+      },
+      "files": {
+        "label": "Row label for what happens to the photo files: left in their folder or copied into the library.",
+        "inPlace": "Option: import the photos without moving or copying the files.",
+        "copy": "Option: copy the photos into the app's library, filed by species; the original folder is left as it is."
+      },
+      "start": "Primary button: start importing the chosen folder as the chosen species.",
+      "open": "Link shown after the import finishes, to the species page. {species} is the species name."
     }
   },
   "inaturalist": {

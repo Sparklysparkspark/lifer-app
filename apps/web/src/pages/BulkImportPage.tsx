@@ -22,6 +22,8 @@ import Select from "../components/Select";
 import { isTripActive, localIsoDate, type TripSummary } from "@lifer/shared";
 import { usePersistedState } from "../hooks/usePersistedState";
 import { NO_TRIP, defaultTripChoice } from "../lib/tripChoice";
+import { useModes } from "../hooks/useModes";
+import SpeciesFolderImport from "./import/SpeciesFolderImport";
 
 interface RawImportOutcome {
   filename: string;
@@ -45,6 +47,7 @@ export default function BulkImportPage() {
   const mode = useDeploymentMode();
   const { t } = useTranslation();
   const versionNotice = useVersionNotice();
+  const wildlife = useModes().includes("wildlife");
   const [rawResults, setRawResults] = useState<RawImportOutcome[] | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
@@ -186,6 +189,8 @@ export default function BulkImportPage() {
         {/* What the background pass grouped, then what it only suggests. */}
         <VersionNotice notice={versionNotice} />
         <VersionSuggestions />
+
+        {wildlife && <SpeciesFolderImport />}
 
         {mode === "desktop" && (
           <p className="text-subheadline text-muted">

@@ -98,5 +98,6 @@ export const APP_UPDATE_PHASES: PhaseLabels = {
 export const REIMPORT_PHASES: PhaseLabels = {
   jpegs: { label: "Reading photos", progress: "count" },
   raws: { label: "Matching RAW files", progress: "count" },
+  copying: { label: "Copying photos", progress: "bytes" },
   suggestions: { label: "Looking up unmatched photos on iNaturalist", progress: "count" },
 };
