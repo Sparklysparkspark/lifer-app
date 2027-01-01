@@ -193,9 +193,17 @@ export default function SpeciesFolderImport() {
             {status.jpegsRejected > 0 && (
               <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
             )}
-            <Link to={`/species/${ran.id}`} className="text-accent underline">
-              {t("import.speciesFolder.open", { species: name(ran) })}
-            </Link>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <Link to={`/species/${ran.id}`} className="text-accent underline">
+                {t("import.speciesFolder.open", { species: name(ran) })}
+              </Link>
+              {/* A stray in the folder is worth a look once there's a set to compare. */}
+              {status.jpegsRecovered >= 2 && (
+                <Link to={`/species/${ran.id}?checkStrays=1`} className="text-accent underline">
+                  {t("species.strays.check")}
+                </Link>
+              )}
+            </div>
           </div>
         )}
         <FormMessage error={job.actionError ?? (mine ? status.error : null)} />

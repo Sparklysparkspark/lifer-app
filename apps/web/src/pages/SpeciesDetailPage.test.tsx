@@ -9,11 +9,12 @@ const get = vi.fn();
 const put = vi.fn();
 const patch = vi.fn();
 const del = vi.fn();
+const post = vi.fn(async (..._a: unknown[]) => ({}));
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {
     get: (...a: unknown[]) => get(...a),
-    post: vi.fn(),
+    post: (...a: unknown[]) => post(...a),
     put: (...a: unknown[]) => put(...a),
     patch: (...a: unknown[]) => patch(...a),
     delete: (...a: unknown[]) => del(...a),
@@ -107,6 +108,31 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SpeciesDetailPage", () => {
+  it("starts Check for strays once from ?checkStrays=1, then drops it from the address", async () => {
+    serve(speciesDetail([{}, {}]));
+    function Search() {
+      return <output data-testid="search">{useLocation().search}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/species/sp1?checkStrays=1"]}>
+        <Routes>
+          <Route
+            path="/species/:id"
+            element={
+              <>
+                <SpeciesDetailPage />
+                <Search />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/species/sp1/strays", {}));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe(""));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("opens a RAW with no JPEG full size from its thumbnail", async () => {
     const raw = {
       id: "raw1",

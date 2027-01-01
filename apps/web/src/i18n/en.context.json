@@ -1790,7 +1790,7 @@
       "noChecklist": "{region} is a region name (like a continent) that has no species checklist of its own."
     },
     "strays": {
-      "check": "Species page More menu item: looks through this species' photos for ones that are probably a different species (a stray photo filed in the wrong folder).",
+      "check": "Species page More menu item, and a link after importing a folder of one species: looks through this species' photos for ones that are probably a different species (a stray photo filed in the wrong folder).",
       "checking": "Progress label while Lifer checks this species' photos for strays.",
       "title": "Heading of the panel on a species page that lists the photos the check flagged as probably another species.",
       "none": "Result when the check found nothing. {count} is how many photos were checked.",

@@ -28,10 +28,13 @@ const PAGE = 50;
 export default function StraysPanel({
   species,
   startRequest,
+  startNow = false,
   reload,
 }: {
   species: SpeciesResult;
   startRequest: number;
+  /** Start a run as the panel opens (the page was opened to check). */
+  startNow?: boolean;
   reload: () => void;
 }) {
   const { t } = useTranslation();
@@ -51,7 +54,7 @@ export default function StraysPanel({
   const reassign = useReassignCapture(refresh);
 
   // A new request from the menu starts a fresh run and opens the panel again.
-  const lastRequest = useRef(startRequest);
+  const lastRequest = useRef(startNow ? null : startRequest);
   const { start } = check;
   useEffect(() => {
     if (startRequest === lastRequest.current) return;

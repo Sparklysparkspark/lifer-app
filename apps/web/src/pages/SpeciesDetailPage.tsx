@@ -42,7 +42,7 @@ export default function SpeciesDetailPage() {
   const goBack = useGoBack();
   const confirm = useConfirm();
   const toast = useToast();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Without ?regionId= (a photo's species link, say), the region the Collection shows.
   const [defaultRegionId] = useState(storedLastRegionId);
   const regionId = searchParams.get("regionId") ?? defaultRegionId;
@@ -105,6 +105,20 @@ export default function SpeciesDetailPage() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
+
+  // ?checkStrays=1 (from an import of a folder of this species) starts the check as the page
+  // opens; it leaves the address so Back or a reload doesn't start it again.
+  const [autoStrays] = useState(() => (searchParams.has("checkStrays") ? id : null));
+  useEffect(() => {
+    if (searchParams.has("checkStrays"))
+      setSearchParams(
+        (params) => {
+          params.delete("checkStrays");
+          return params;
+        },
+        { replace: true },
+      );
+  }, [searchParams, setSearchParams]);
 
   const backFallbackTo = tripId ? `/trips/${tripId}` : regionId ? `/?region=${regionId}` : "/";
 
@@ -339,7 +353,13 @@ export default function SpeciesDetailPage() {
           adding={addingToChecklist}
           onDoneAdding={() => setAddingToChecklist(false)}
         />
-        <StraysPanel key={species.id} species={species} startRequest={strayCheck} reload={load} />
+        <StraysPanel
+          key={species.id}
+          species={species}
+          startRequest={strayCheck}
+          startNow={autoStrays === species.id}
+          reload={load}
+        />
 
         <SpeciesHero detail={detail} onOpenPhoto={(captureId) => setOpenPhoto({ captureId })} />
 

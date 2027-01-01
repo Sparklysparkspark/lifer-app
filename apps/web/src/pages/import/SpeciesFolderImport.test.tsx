@@ -101,5 +101,11 @@ describe("SpeciesFolderImport", () => {
     const link = await screen.findByRole("link", { name: "Open Barn Owl" });
     expect(link.getAttribute("href")).toBe("/species/owl-id");
     expect(screen.getByText("Added 12 photos.")).toBeTruthy();
+    const check = screen.getByRole("link", { name: "Check for strays" });
+    expect(check.getAttribute("href")).toBe("/species/owl-id?checkStrays=1");
+    // One photo is no set to compare.
+    poll.status = { ...(poll.status as object), jpegsRecovered: 1 };
+    rerender(page());
+    expect(screen.queryByRole("link", { name: "Check for strays" })).toBeNull();
   });
 });
