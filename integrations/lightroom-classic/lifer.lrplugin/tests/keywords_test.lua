@@ -475,5 +475,21 @@ do
   eq(#cat.sets, 1, "no new set")
   eq(set.name, "Shared albums", "set renamed")
   eq(posts[1].albumSetCollection, set.localIdentifier, "and its id reported")
+
+  -- Lightroom refuses the rename: one round, not every round the app keeps asking.
+  function set:setName() error("name taken") end
+  local page = {
+    keepInStep = true, deletedCollection = "Deleted in App", albumSet = "Taken",
+    albumSetCollection = set.localIdentifier,
+    added = {}, trashed = {}, restored = {}, albumAdds = {}, albumRemoves = {},
+  }
+  local gets = 0
+  package.loaded.LiferApi.call = function(method)
+    if method == "GET" then gets = gets + 1; return page end
+    return { ok = true }
+  end
+  SyncApply.library(cat, "/Vol/Cat.lrcat", "App")
+  eq(set.name, "Shared albums", "the old name stays")
+  eq(gets, 1, "a refused rename stops after one round")
 end
 print("ok")

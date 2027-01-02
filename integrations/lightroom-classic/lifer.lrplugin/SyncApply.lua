@@ -275,6 +275,8 @@ function SyncApply.library(catalog, catalogPath, app)
         set = oldSet
         if set then
           if set:getName() ~= page.albumSet then pcall(set.setName, set, page.albumSet) end
+          -- A rename Lightroom refused (a name taken) isn't work, or every sync runs all its rounds.
+          if set:getName() ~= page.albumSet then renameSet = false end
         else
           set = catalog:createCollectionSet(page.albumSet, nil, true)
         end
