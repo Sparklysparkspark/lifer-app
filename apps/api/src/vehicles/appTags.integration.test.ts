@@ -218,4 +218,51 @@ describe.skipIf(!url)("a connected app's tags on vehicle photos", () => {
     await app.inject({ method: "DELETE", url: "/api/captures/tags", payload: { tag: `Model|${b.name}` } });
     await vi.waitFor(async () => expect(await linked()).toEqual([]));
   });
+
+  it("deleting or renaming a confirmed suggestion's Model| tag puts it back to suggested", async () => {
+    const [a, b] = (
+      await db.query<{ id: string; name: string }>(
+        `SELECT m.id, p.name || ' ' || m.name AS name FROM vehicle_subjects m JOIN vehicle_subjects p ON p.id = m.parent_id
+          WHERE m.kind = 'car' AND m.level = 'model' AND m.owner_user_id IS NULL ORDER BY m.id LIMIT 2`,
+      )
+    ).rows;
+    const car = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint, tags) VALUES ($1, 'vehicles', 'apptags-4', $2) RETURNING id`,
+        [USER, [`Model|${a.name}`]],
+      )
+    ).rows[0].id;
+    const confirmA = () =>
+      db.query(
+        `INSERT INTO capture_vehicle_subjects (capture_id, subject_id, state, source, confidence)
+         VALUES ($1, $2, 'confirmed', 'picture', 0.7)
+         ON CONFLICT (capture_id, subject_id) DO UPDATE SET state = 'confirmed'`,
+        [car, a.id],
+      );
+    const links = async () =>
+      (
+        await db.query<{ subject_id: string; state: string }>(
+          `SELECT subject_id, state FROM capture_vehicle_subjects WHERE capture_id = $1 ORDER BY state, subject_id`,
+          [car],
+        )
+      ).rows;
+    await confirmA();
+
+    await app.inject({ method: "DELETE", url: "/api/captures/tags", payload: { tag: `Model|${a.name}` } });
+    await vi.waitFor(async () => expect(await links()).toEqual([{ subject_id: a.id, state: "suggested" }]));
+
+    await db.query(`UPDATE captures_all SET tags = $2 WHERE id = $1`, [car, [`Model|${a.name}`]]);
+    await confirmA();
+    await app.inject({
+      method: "PATCH",
+      url: "/api/captures/tags/rename",
+      payload: { from: `Model|${a.name}`, to: `Model|${b.name}` },
+    });
+    await vi.waitFor(async () =>
+      expect(await links()).toEqual([
+        { subject_id: b.id, state: "confirmed" },
+        { subject_id: a.id, state: "suggested" },
+      ]),
+    );
+  });
 });
