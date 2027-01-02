@@ -147,7 +147,7 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   const picker = row.getByRole("combobox", { name: "Type a species…" });
   if (!(await picker.isVisible())) await row.getByRole("button", { name: "Type a species…" }).click();
   await picker.fill("chickadee");
-  const option = page.getByRole("option", { name: new RegExp(SPECIES.chickadee.commonName) });
+  const option = row.getByRole("option", { name: new RegExp(SPECIES.chickadee.commonName) });
   await option.waitFor();
   // Confirming is the page's own: it shows with every API answer held back, so the busy jobs can't slow it.
   let release = () => {};

@@ -107,7 +107,7 @@ test("applies the chosen place once the import finishes, with one Undo", async (
   const picker = page.getByRole("combobox", { name: "Type a species…" });
   if (!(await picker.isVisible())) await page.getByRole("button", { name: "Type a species…" }).click();
   await picker.fill("chickadee");
-  await page.getByRole("option", { name: new RegExp(SPECIES.chickadee.commonName) }).click();
+  await group.getByRole("option", { name: new RegExp(SPECIES.chickadee.commonName) }).click();
   await page.getByRole("button", { name: "Import 1 photo" }).click();
 
   const toast = page.getByRole("status").filter({ hasText: "Place set for 1 photo" });
