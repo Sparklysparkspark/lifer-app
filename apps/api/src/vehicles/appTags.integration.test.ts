@@ -180,4 +180,42 @@ describe.skipIf(!url)("a connected app's tags on vehicle photos", () => {
       ).toEqual([{ state: "confirmed", source: "user" }]),
     );
   });
+
+  it("renaming or deleting a Model| tag takes the photo off the model it named", async () => {
+    const [a, b] = (
+      await db.query<{ id: string; name: string }>(
+        `SELECT m.id, p.name || ' ' || m.name AS name FROM vehicle_subjects m JOIN vehicle_subjects p ON p.id = m.parent_id
+          WHERE m.kind = 'car' AND m.level = 'model' AND m.owner_user_id IS NULL ORDER BY m.id LIMIT 2`,
+      )
+    ).rows;
+    const car = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'vehicles', 'apptags-3') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    const linked = async () =>
+      (
+        await db.query<{ subject_id: string }>(
+          `SELECT subject_id FROM capture_vehicle_subjects WHERE capture_id = $1 AND state = 'confirmed'`,
+          [car],
+        )
+      ).rows.map((r) => r.subject_id);
+    await app.inject({
+      method: "PATCH",
+      url: "/api/captures/tags",
+      payload: { captureIds: [car], tags: [`Model|${a.name}`] },
+    });
+    expect(await linked()).toEqual([a.id]);
+
+    await app.inject({
+      method: "PATCH",
+      url: "/api/captures/tags/rename",
+      payload: { from: `Model|${a.name}`, to: `Model|${b.name}` },
+    });
+    await vi.waitFor(async () => expect(await linked()).toEqual([b.id]));
+
+    await app.inject({ method: "DELETE", url: "/api/captures/tags", payload: { tag: `Model|${b.name}` } });
+    await vi.waitFor(async () => expect(await linked()).toEqual([]));
+  });
 });

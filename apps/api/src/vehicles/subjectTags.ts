@@ -86,6 +86,35 @@ export function followVehicleFiles(userId: string, retagged: readonly string[], 
   })().catch((err) => log.error({ err }, "Following a vehicle change to its files failed"));
 }
 
+/** The names in Make|/Model| tags. */
+const subjectTagValues = (tags: readonly string[]) =>
+  tags.flatMap((t) => (/^(Make|Model)\|./.test(t) ? [t.slice(t.indexOf("|") + 1)] : []));
+
+/** Before relinking photos whose Make|/Model| `tag` was renamed away or deleted: drops the confirmed
+ *  links it named, unless their tags still name the entry. Hand confirms share the `user` source,
+ *  but they also write the tag, so renaming it is the user changing their mind. */
+export async function unlinkSubjectsOfTag(userId: string, captureIds: readonly string[], tag: string): Promise<void> {
+  const value = subjectTagValues([tag]);
+  if (value.length === 0 || captureIds.length === 0 || !(await userModes(userId)).includes("vehicles")) return;
+  const subjects = await loadSubjects(userId);
+  const named = matchSubjects(subjects, value, []).map((m) => m.subjectId);
+  if (named.length === 0) return;
+  const res = await pool.query<{ id: string; tags: string[] }>(
+    `SELECT id, tags FROM library_captures WHERE id = ANY($1::uuid[]) AND user_id = $2 AND domain = 'vehicles'`,
+    [captureIds, userId],
+  );
+  const drops = res.rows.flatMap((r) => {
+    const still = new Set(matchSubjects(subjects, subjectTagValues(r.tags), []).map((m) => m.subjectId));
+    return named.filter((s) => !still.has(s)).map((s) => ({ c: r.id, s }));
+  });
+  if (drops.length > 0)
+    await pool.query(
+      `DELETE FROM capture_vehicle_subjects v USING jsonb_to_recordset($1::jsonb) AS d(c uuid, s uuid)
+        WHERE v.capture_id = d.c AND v.subject_id = d.s AND v.state = 'confirmed' AND v.source IN ('user', 'app')`,
+      [JSON.stringify(drops)],
+    );
+}
+
 /** After tags changed on these photos: a vehicle photo's Make|/Model| tags confirm the catalog
  *  entry they name (by name or synonym, nothing when none does), and its files follow. A connected
  *  app's tags (`app`) only confirm what the user hasn't already confirmed or turned down. */
@@ -100,10 +129,7 @@ export async function linkSubjectsFromTags(
     [captureIds, userId],
   );
   if (res.rows.length === 0) return;
-  const named = res.rows.map((r) => ({
-    id: r.id,
-    values: r.tags.flatMap((t) => (/^(Make|Model)\|./.test(t) ? [t.slice(t.indexOf("|") + 1)] : [])),
-  }));
+  const named = res.rows.map((r) => ({ id: r.id, values: subjectTagValues(r.tags) }));
   const subjects = named.some((n) => n.values.length > 0) ? await loadSubjects(userId) : [];
   const links = named.flatMap((n) =>
     n.values.length > 0 ? matchSubjects(subjects, n.values, []).map((m) => [n.id, m.subjectId]) : [],
