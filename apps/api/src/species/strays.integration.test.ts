@@ -13,18 +13,30 @@ const OWL = "ffffffff-0000-4000-8000-000000000a03";
 const HAWK = "ffffffff-0000-4000-8000-000000000a04";
 const WREN = "ffffffff-0000-4000-8000-000000000a05";
 const FINCH = "ffffffff-0000-4000-8000-000000000a06";
-const ALL_SPECIES = [OWL, HAWK, WREN, FINCH];
+// Not on the region's list.
+const ROBIN = "ffffffff-0000-4000-8000-000000000a07";
+const OTHER_USER = "ffffffff-0000-4000-8000-000000000a08";
+const ALL_SPECIES = [OWL, HAWK, WREN, FINCH, ROBIN];
 
+// `as.user` is who's signed in; `as.gate`, while set, holds the check before it ranks.
+const as = vi.hoisted(() => ({ user: "ffffffff-0000-4000-8000-000000000a01", gate: null as Promise<void> | null }));
 vi.mock("../auth/session.js", () => {
   const asUser = async (request: { user?: unknown }) => {
-    request.user = { id: USER, email: "strays@test" };
+    request.user = { id: as.user, email: "strays@test" };
   };
   return { requireAuth: asUser, requireScope: () => asUser };
 });
 // No model download in tests: rank in the CLIP space the fixture vectors are stored in.
 vi.mock("@lifer/core/species/embeddings.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("@lifer/core/species/embeddings.js")>();
-  return { ...real, suggestionVectorKind: async () => ({ kind: "clip-crop" as const, space: real.CLIP_SPACE }) };
+  return {
+    ...real,
+    suggestionVectorKind: async () => ({ kind: "clip-crop" as const, space: real.CLIP_SPACE }),
+    rankSpeciesBatch: async (...args: Parameters<typeof real.rankSpeciesBatch>) => {
+      await as.gate;
+      return real.rankSpeciesBatch(...args);
+    },
+  };
 });
 
 // One-hot references; a photo "of" a species leans on its reference (0.8) with some noise of its
@@ -78,7 +90,7 @@ describe.skipIf(!url)("check for strays", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     const { EMBEDDING_MODEL_VERSION } = await import("@lifer/core/config.js");
-    const names = ["Stray Test Owl", "Stray Test Hawk", "Stray Test Wren", "Stray Test Finch"];
+    const names = ["Stray Test Owl", "Stray Test Hawk", "Stray Test Wren", "Stray Test Finch", "Stray Test Robin"];
     for (const [i, id] of ALL_SPECIES.entries()) {
       await db.query(
         `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class, reference_photo, reference_credit, reference_license)
@@ -97,7 +109,7 @@ describe.skipIf(!url)("check for strays", () => {
     );
     await db.query(`INSERT INTO region_species (region_id, species_id) SELECT $1, unnest($2::uuid[])`, [
       REGION,
-      ALL_SPECIES,
+      ALL_SPECIES.filter((id) => id !== ROBIN),
     ]);
     const { invalidateSuggestionCache } = await import("@lifer/core/species/embeddings.js");
     invalidateSuggestionCache();
@@ -146,5 +158,45 @@ describe.skipIf(!url)("check for strays", () => {
     // Another species' results never show on this page.
     const other = (await app.inject({ method: "GET", url: `/species/${OWL}/strays` })).json();
     expect(other.result).toBeNull();
+  });
+
+  it("flags a set filed as a species that isn't on the region's list", async () => {
+    for (let i = 0; i < 3; i++) await photo(ROBIN, 3);
+    const status = await check(ROBIN);
+    expect(status.result.strays).toHaveLength(3);
+    expect(status.result.wholeSet).toMatchObject({ id: FINCH });
+  });
+
+  it("keeps results to their user, refuses a second run, cancels, and 404s an unknown species", async () => {
+    let open!: () => void;
+    as.gate = new Promise((r) => (open = r));
+    const start = () => app.inject({ method: "POST", url: `/species/${OWL}/strays` });
+    expect((await start()).statusCode).toBe(202);
+    expect((await start()).statusCode).toBe(409);
+
+    as.user = OTHER_USER;
+    const theirs = (await app.inject({ method: "GET", url: `/species/${OWL}/strays` })).json();
+    expect(theirs).toMatchObject({ running: false, result: null });
+    expect((await app.inject({ method: "POST", url: "/species/strays/cancel" })).json()).toEqual({ cancelled: false });
+    as.user = USER;
+
+    expect((await app.inject({ method: "POST", url: "/species/strays/cancel" })).json()).toEqual({ cancelled: true });
+    as.gate = null;
+    open();
+    for (;;) {
+      const status = (await app.inject({ method: "GET", url: `/species/${OWL}/strays` })).json();
+      if (!status.running) {
+        expect(status).toMatchObject({ cancelled: true, result: null });
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    const unknown = await app.inject({
+      method: "PUT",
+      url: `/species/ffffffff-0000-4000-8000-0000000000ff/strays/kept`,
+      payload: { captureIds: [OWL], kept: true },
+    });
+    expect(unknown.statusCode).toBe(404);
   });
 });

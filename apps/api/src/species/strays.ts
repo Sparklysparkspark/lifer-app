@@ -100,10 +100,11 @@ export async function findStrays(
       );
       group.forEach((r, i) => {
         result.checked++;
-        const [filed, top] = ranked[i];
-        // Not a candidate here (off this region's list, no vectors): nothing to compare with.
-        if (filed?.id !== speciesId || !top) return;
-        if (top.score - filed.score < space.marginScale) return;
+        // The filed species comes first unless it isn't a candidate here (off this region's list):
+        // then the photo is a stray if anything ranks at all.
+        const pinned = ranked[i][0]?.id === speciesId;
+        const top = pinned ? ranked[i][1] : ranked[i][0];
+        if (!top || (pinned && top.score - ranked[i][0].score < space.marginScale)) return;
         result.strays.push({
           captureId: r.id,
           photoId: r.photo_id,
@@ -243,9 +244,11 @@ export async function strayRoutes(fastify: FastifyInstance): Promise<void> {
         response: replies(Ok),
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const userId = request.user!.id;
       const { captureIds, kept } = request.body;
+      if ((await pool.query(`SELECT 1 FROM species WHERE id = $1`, [request.params.id])).rowCount === 0)
+        return reply.code(404).send({ error: "Species not found" });
       if (kept)
         await pool.query(
           `INSERT INTO stray_dismissals (user_id, capture_id, species_id)
