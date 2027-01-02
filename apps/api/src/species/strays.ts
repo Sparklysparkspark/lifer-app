@@ -60,6 +60,13 @@ export async function findStrays(
   const total = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n ${from}`, args)).rows[0].n);
   progress?.update({ total, processed: 0 });
   const result: StrayCheck = { speciesId, checked: 0, skipped: 0, strays: [] };
+  // With no photo to show (custom species, some catalog ones) it's never ranked: nothing to compare.
+  const rankable = (
+    await pool.query(
+      `SELECT 1 FROM species WHERE id = $1 AND (reference_display_path IS NOT NULL OR reference_photo IS NOT NULL)`,
+      [speciesId],
+    )
+  ).rowCount;
   let after = "00000000-0000-0000-0000-000000000000";
   for (;;) {
     progress?.throwIfCancelled();
@@ -99,10 +106,11 @@ export async function findStrays(
         { pinSpeciesId: speciesId, withoutYourPhotosOf: speciesId },
       );
       group.forEach((r, i) => {
-        result.checked++;
         // The filed species comes first unless it isn't a candidate here (off this region's list):
         // then the photo is a stray if anything ranks at all.
         const pinned = ranked[i][0]?.id === speciesId;
+        if (!pinned && !rankable) return void result.skipped++;
+        result.checked++;
         const top = pinned ? ranked[i][1] : ranked[i][0];
         if (!top || (pinned && top.score - ranked[i][0].score < space.marginScale)) return;
         result.strays.push({

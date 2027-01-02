@@ -16,7 +16,9 @@ const FINCH = "ffffffff-0000-4000-8000-000000000a06";
 // Not on the region's list.
 const ROBIN = "ffffffff-0000-4000-8000-000000000a07";
 const OTHER_USER = "ffffffff-0000-4000-8000-000000000a08";
-const ALL_SPECIES = [OWL, HAWK, WREN, FINCH, ROBIN];
+// No reference photo, as a custom species: never ranked.
+const MOTH = "ffffffff-0000-4000-8000-000000000a09";
+const ALL_SPECIES = [OWL, HAWK, WREN, FINCH, ROBIN, MOTH];
 
 // `as.user` is who's signed in; `as.gate`, while set, holds the check before it ranks.
 const as = vi.hoisted(() => ({ user: "ffffffff-0000-4000-8000-000000000a01", gate: null as Promise<void> | null }));
@@ -90,12 +92,19 @@ describe.skipIf(!url)("check for strays", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     const { EMBEDDING_MODEL_VERSION } = await import("@lifer/core/config.js");
-    const names = ["Stray Test Owl", "Stray Test Hawk", "Stray Test Wren", "Stray Test Finch", "Stray Test Robin"];
+    const names = [
+      "Stray Test Owl",
+      "Stray Test Hawk",
+      "Stray Test Wren",
+      "Stray Test Finch",
+      "Stray Test Robin",
+      "Stray Test Moth",
+    ];
     for (const [i, id] of ALL_SPECIES.entries()) {
       await db.query(
         `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class, reference_photo, reference_credit, reference_license)
-         VALUES ($1, $2, $3, $4, 'aves', 'https://example.com/stray.jpg', 'Test', 'CC0')`,
-        [id, 920100 + i, `Strayus testus${i}`, names[i]],
+         VALUES ($1, $2, $3, $4, 'aves', $5, 'Test', 'CC0')`,
+        [id, 920100 + i, `Strayus testus${i}`, names[i], id === MOTH ? null : "https://example.com/stray.jpg"],
       );
       await db.query(
         `INSERT INTO species_reference_embeddings (species_id, embedding, model_version) VALUES ($1, $2, $3)`,
@@ -165,6 +174,12 @@ describe.skipIf(!url)("check for strays", () => {
     const status = await check(ROBIN);
     expect(status.result.strays).toHaveLength(3);
     expect(status.result.wholeSet).toMatchObject({ id: FINCH });
+  });
+
+  it("skips, never flags, photos of a species with no reference photo", async () => {
+    for (let i = 0; i < 3; i++) await photo(MOTH, 3);
+    const status = await check(MOTH);
+    expect(status.result).toMatchObject({ checked: 0, skipped: 3, strays: [], wholeSet: null });
   });
 
   it("keeps results to their user, refuses a second run, cancels, and 404s an unknown species", async () => {
