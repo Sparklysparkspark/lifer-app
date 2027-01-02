@@ -98,10 +98,13 @@ export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PA
     if (inScope) out.push({ captureId: r.id, path: file, collections });
     else skipped.push(r.id);
   });
-  // Bookkeeping only: what the feed already looked at.
+  // Bookkeeping only: what the feed already looked at. One note per photo, replaced when the scope
+  // changes, since the known folders in the fingerprint change often.
   if (skipped.length)
     await pool.query(
-      `INSERT INTO lightroom_sync_ledger (user_id, catalog_uuid, batch, capture_id, field, op, value, source)
+      `WITH gone AS (DELETE FROM lightroom_sync_ledger WHERE user_id = $1 AND catalog_uuid = $2
+                       AND capture_id = ANY($5::uuid[]) AND field = 'add' AND value LIKE 'outside:%')
+       INSERT INTO lightroom_sync_ledger (user_id, catalog_uuid, batch, capture_id, field, op, value, source)
        SELECT $1, $2, $3, id, 'add', 'set', $4, 'lifer' FROM unnest($5::uuid[]) AS id`,
       [userId, cat.catalog_uuid, randomUUID(), outside, skipped],
     );

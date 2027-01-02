@@ -205,6 +205,11 @@ describe.skipIf(!url)("Lightroom library feed", () => {
     expect((await get()).body.added.map((a) => a.captureId)).toEqual([ids.outside]);
     await setInstallSetting(pool, scopeKey(USER, CATALOG), scope);
     expect((await get()).body.added).toEqual([]);
+    // Another scope that leaves it out replaces the note rather than adding one.
+    await setInstallSetting(pool, scopeKey(USER, CATALOG), { ...scope, folders: [`${ROOT}/Animals/Ducks/`] });
+    await get();
+    await setInstallSetting(pool, scopeKey(USER, CATALOG), scope);
+    expect(await noted()).toEqual([expect.stringMatching(/^outside:/)]);
   });
 
   it("rejects a trashed photo once, and puts it back on restore", async () => {
