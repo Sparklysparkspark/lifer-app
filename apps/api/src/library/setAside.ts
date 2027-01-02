@@ -476,17 +476,23 @@ export async function addAsGeneral(
 /** Stops adding this user's photos to a mode. Photos already added stay (Undo still takes them
  *  back); the rest are left out again exactly as before, so no later pass picks them up. */
 export async function cancelAddToMode(userId: string): Promise<void> {
-  // One run serves every user: stop it, put this user's back, then resume anyone else's.
-  generalJob.cancel();
-  await generalJob.settled();
-  await pool.query(
-    `UPDATE set_aside_files f SET import_batch_id = NULL, status = COALESCE(s.snapshot->>'status', f.status)
-       FROM set_aside_import_batch_files s
-      WHERE s.batch_id = f.import_batch_id AND s.set_aside_id = f.id AND f.user_id = $1 AND ${PENDING_MODE}`,
-    [userId],
-  );
-  const others = await pool.query(`SELECT 1 FROM set_aside_files f WHERE ${PENDING_MODE} LIMIT 1`);
-  if (others.rows.length > 0) generalJob.start(runAddToMode);
+  // One run serves every user: stop it, put this user's back, then resume anyone else's. The
+  // guard keeps tick() from starting a run that re-adds them in between.
+  undoing++;
+  try {
+    generalJob.cancel();
+    await generalJob.settled();
+    await pool.query(
+      `UPDATE set_aside_files f SET import_batch_id = NULL, status = COALESCE(s.snapshot->>'status', f.status)
+         FROM set_aside_import_batch_files s
+        WHERE s.batch_id = f.import_batch_id AND s.set_aside_id = f.id AND f.user_id = $1 AND ${PENDING_MODE}`,
+      [userId],
+    );
+    const others = await pool.query(`SELECT 1 FROM set_aside_files f WHERE ${PENDING_MODE} LIMIT 1`);
+    if (others.rows.length > 0) generalJob.start(runAddToMode);
+  } finally {
+    undoing--;
+  }
 }
 
 // Starts a pass when a file tried with older rules or an older catalog can be reached.
