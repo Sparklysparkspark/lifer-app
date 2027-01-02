@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A folder of one species: POST /library/reimport with speciesId files every photo in it as that
-// species, in place or as a copy filed in the library, and refuses an unknown species.
+// species, in place or as a copy filed in the library, resumes after a quit, and refuses an unknown species.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -119,6 +119,34 @@ describe.skipIf(!url)("folder of one species", () => {
     expect(status.error).toBeNull();
     const rows = await filed(at);
     expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.species_id === SPECIES)).toBe(true);
+    // Listed with what starts it again after a quit.
+    const job = await db.query(`SELECT params FROM import_jobs WHERE user_id = $1 AND $2 = ANY(paths)`, [USER, at]);
+    expect(job.rows[0].params).toMatchObject({ walkDirs: [at], speciesId: SPECIES, copy: false });
+  });
+
+  itWildlife("a quit mid-import resumes filing the photos as the species", async () => {
+    const at = await folder("resumed", 2);
+    const params = {
+      walkDirs: [at],
+      volumeId: null,
+      organize: false,
+      foreign: true,
+      cullOption: "skip",
+      mergeRecord: false,
+      goneAlready: [],
+      speciesId: SPECIES,
+      copy: false,
+    };
+    await db.query(
+      `INSERT INTO import_jobs (user_id, kind, paths, state, params) VALUES ($1, 'library', $2, 'running', $3)`,
+      [USER, [at], params],
+    );
+    const { resumeLibraryJobs, scanSettled } = await import("./routes.js");
+    await resumeLibraryJobs();
+    await scanSettled();
+    const rows = await filed(at);
+    expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.species_id === SPECIES)).toBe(true);
   });
 

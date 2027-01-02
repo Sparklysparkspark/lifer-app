@@ -646,6 +646,9 @@ interface ResumeParams {
   cullOption: CullMarksOption;
   mergeRecord: boolean;
   goneAlready: string[];
+  /** A folder of one species: every photo filed as it, in place or (`copy`) copied in. */
+  speciesId?: string;
+  copy?: boolean;
 }
 /** `params` null: not started again after a restart (setup's kept folders restart themselves, and
  *  a connected app's import has no one waiting for it any more). */
@@ -736,6 +739,12 @@ export async function resumeLibraryJobs(): Promise<void> {
       await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [row.id]);
       continue;
     }
+    const record: JobRecord = { kind: row.kind, params: p, id: row.id, paused: row.state === "paused" };
+    if (p.speciesId) {
+      const options = { domain: null, tagging: null, speciesId: p.speciesId };
+      startFolderImport(row.user_id, p.walkDirs[0], Boolean(p.copy), null, options, null, record);
+      continue;
+    }
     const volumeContext = p.volumeId ? await resolveChosenVolumeDestination(row.user_id, p.volumeId) : null;
     if (p.volumeId && !volumeContext) {
       await pool.query(`UPDATE import_jobs SET state = 'failed', error = $2 WHERE id = $1`, [
@@ -754,7 +763,7 @@ export async function resumeLibraryJobs(): Promise<void> {
       null,
       p.mergeRecord,
       p.goneAlready,
-      { kind: row.kind, params: p, id: row.id, paused: row.state === "paused" },
+      record,
     );
   }
 }
@@ -965,9 +974,10 @@ export function startFolderImport(
   options: Pick<AppImport, "domain" | "domains" | "tagging" | "narrow" | "speciesId"> = { domain: null, tagging: null },
   /** In place only: just these files (and their same-stem pairs) under `folder`, not the whole folder. */
   only: string[] | null = null,
+  record: JobRecord = { kind: "library", params: null },
 ): AppImport | null {
   const app: AppImport = { keyId, filed: [], skipped: [], ...options };
-  if (!copy) return startScan(userId, folder, null, false, true, "skip", app, false, [], undefined, only) ? app : null;
+  if (!copy) return startScan(userId, folder, null, false, true, "skip", app, false, [], record, only) ? app : null;
   if (setAsideImporting()) return null;
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
@@ -1016,7 +1026,7 @@ export function startFolderImport(
   if (!started) return null;
   appImport = app;
   jobUserId = userId;
-  track(userId, [folder], { kind: "library", params: null });
+  track(userId, [folder], record);
   return app;
 }
 
@@ -1289,7 +1299,20 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       if (speciesId) {
-        if (!startFolderImport(userId, walkDirs[0], Boolean(copy), null, { domain: null, tagging: null, speciesId })) {
+        const params: ResumeParams = {
+          walkDirs,
+          volumeId: null,
+          organize: false,
+          foreign: true,
+          cullOption: "skip",
+          mergeRecord: false,
+          goneAlready: gone,
+          speciesId,
+          copy: Boolean(copy),
+        };
+        const options = { domain: null, tagging: null, speciesId };
+        const record: JobRecord = { kind: "library", params };
+        if (!startFolderImport(userId, walkDirs[0], Boolean(copy), null, options, null, record)) {
           await unchooseFolders(userId, chosen);
           return reply.code(409).send({ error: "A reimport is already running" });
         }
