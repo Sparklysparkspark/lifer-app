@@ -18,7 +18,9 @@ const ROBIN = "ffffffff-0000-4000-8000-000000000a07";
 const OTHER_USER = "ffffffff-0000-4000-8000-000000000a08";
 // No reference photo, as a custom species: never ranked.
 const MOTH = "ffffffff-0000-4000-8000-000000000a09";
-const ALL_SPECIES = [OWL, HAWK, WREN, FINCH, ROBIN, MOTH];
+// A photo but no catalog vectors: never ranked either.
+const BEETLE = "ffffffff-0000-4000-8000-000000000a0a";
+const ALL_SPECIES = [OWL, HAWK, WREN, FINCH, ROBIN, MOTH, BEETLE];
 
 // `as.user` is who's signed in; `as.gate`, while set, holds the check before it ranks.
 const as = vi.hoisted(() => ({ user: "ffffffff-0000-4000-8000-000000000a01", gate: null as Promise<void> | null }));
@@ -99,6 +101,7 @@ describe.skipIf(!url)("check for strays", () => {
       "Stray Test Finch",
       "Stray Test Robin",
       "Stray Test Moth",
+      "Stray Test Beetle",
     ];
     for (const [i, id] of ALL_SPECIES.entries()) {
       await db.query(
@@ -106,10 +109,11 @@ describe.skipIf(!url)("check for strays", () => {
          VALUES ($1, $2, $3, $4, 'aves', $5, 'Test', 'CC0')`,
         [id, 920100 + i, `Strayus testus${i}`, names[i], id === MOTH ? null : "https://example.com/stray.jpg"],
       );
-      await db.query(
-        `INSERT INTO species_reference_embeddings (species_id, embedding, model_version) VALUES ($1, $2, $3)`,
-        [id, vec(i), EMBEDDING_MODEL_VERSION],
-      );
+      if (id !== BEETLE)
+        await db.query(
+          `INSERT INTO species_reference_embeddings (species_id, embedding, model_version) VALUES ($1, $2, $3)`,
+          [id, vec(i), EMBEDDING_MODEL_VERSION],
+        );
     }
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'strays@test', 'x')`, [USER]);
     await db.query(
@@ -179,6 +183,12 @@ describe.skipIf(!url)("check for strays", () => {
   it("skips, never flags, photos of a species with no reference photo", async () => {
     for (let i = 0; i < 3; i++) await photo(MOTH, 3);
     const status = await check(MOTH);
+    expect(status.result).toMatchObject({ checked: 0, skipped: 3, strays: [], wholeSet: null });
+  });
+
+  it("skips, never flags, photos of a species with no catalog vectors", async () => {
+    for (let i = 0; i < 3; i++) await photo(BEETLE, 3);
+    const status = await check(BEETLE);
     expect(status.result).toMatchObject({ checked: 0, skipped: 3, strays: [], wholeSet: null });
   });
 

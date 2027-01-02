@@ -7,6 +7,7 @@ import { idleJobStatus } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
 import { rankSpeciesBatch, suggestionVectorKind } from "@lifer/core/species/embeddings.js";
+import { HUMAN_SCIENTIFIC_NAME } from "@lifer/core/species/neverListed.js";
 import type { VectorSpace } from "@lifer/core/species/vectorSpaces.js";
 import { requireAuth } from "../auth/session.js";
 import { createJob, type JobContext } from "../lib/job.js";
@@ -60,11 +61,16 @@ export async function findStrays(
   const total = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n ${from}`, args)).rows[0].n);
   progress?.update({ total, processed: 0 });
   const result: StrayCheck = { speciesId, checked: 0, skipped: 0, strays: [] };
-  // With no photo to show (custom species, some catalog ones) it's never ranked: nothing to compare.
+  // Never ranked without a photo to show (custom species), catalog vectors in this space, or as
+  // people: nothing to compare with.
   const rankable = (
     await pool.query(
-      `SELECT 1 FROM species WHERE id = $1 AND (reference_display_path IS NOT NULL OR reference_photo IS NOT NULL)`,
-      [speciesId],
+      `SELECT 1 FROM species s
+        WHERE s.id = $1 AND s.scientific_name <> $3
+          AND (s.reference_display_path IS NOT NULL OR s.reference_photo IS NOT NULL)
+          AND (EXISTS (SELECT 1 FROM ${space.referenceTable} r WHERE r.species_id = s.id AND r.model_version = $2)
+            OR EXISTS (SELECT 1 FROM ${space.galleryTable} g WHERE g.species_id = s.id AND g.model_version = $2))`,
+      [speciesId, space.modelVersion, HUMAN_SCIENTIFIC_NAME],
     )
   ).rowCount;
   let after = "00000000-0000-0000-0000-000000000000";
