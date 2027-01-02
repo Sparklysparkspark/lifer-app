@@ -109,7 +109,7 @@ export async function unlinkSubjectsOfTag(userId: string, captureIds: readonly s
   });
   if (drops.length > 0)
     await pool.query(
-      // As Reset does: a link the user or an app made goes, a Lifer suggestion is suggested again.
+      // A link the user or an app made goes with its tag; a Lifer suggestion is suggested again.
       `WITH d AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS d(c uuid, s uuid)),
             gone AS (DELETE FROM capture_vehicle_subjects v USING d
                       WHERE v.capture_id = d.c AND v.subject_id = d.s AND v.state = 'confirmed'
